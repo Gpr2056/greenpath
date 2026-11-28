@@ -108,7 +108,7 @@ jobs:
           ssh-keyscan -H "$EC2_HOST" >> ~/.ssh/known_hosts
 
           echo "Deploying GreenPath containers to EC2 instance ($EC2_HOST)..."
-          ssh -o StrictHostKeyChecking=no ubuntu@"$EC2_HOST" << 'EOF'
+          ssh -o StrictHostKeyChecking=no ec2-user@"$EC2_HOST" << 'EOF'
             set -e
             cd ~/greenpath || git clone https://github.com/${{ github.repository }} ~/greenpath
             cd ~/greenpath

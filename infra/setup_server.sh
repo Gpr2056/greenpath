@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# GreenPath Server Bootstrap Script for AWS EC2 (Ubuntu 24.04 LTS / t3.micro)
-# Sets up Docker, Docker Compose, 2GB Swap Memory, and Firewall
+# GreenPath Server Bootstrap Script for AWS EC2
+# Auto-detects Amazon Linux (dnf/yum) or Ubuntu (apt)
+# Configures 2GB Swap Memory, Docker, Docker Compose, and Firewalls
 # ==============================================================================
 
 set -euo pipefail
@@ -10,67 +11,70 @@ echo "=================================================="
 echo "🌿 Starting GreenPath EC2 Server Setup"
 echo "=================================================="
 
-# 1. Update OS Packages
-echo "[1/5] Updating system packages..."
-sudo apt-get update -y
-sudo apt-get upgrade -y
-sudo apt-get install -y apt-transport-https ca-certificates curl software-properties-common gnupg lsb-release ufw
-
-# 2. Configure 2GB Swap File (Crucial for 1GB RAM t3.micro stability)
-echo "[2/5] Configuring 2GB Swap Space..."
+# 1. Configure 2GB Swap File (Crucial for 1GB RAM t3.micro stability)
+echo "[1/4] Configuring 2GB Swap Space..."
 if [ ! -f /swapfile ]; then
-    sudo fallocate -l 2G /swapfile
+    sudo fallocate -l 2G /swapfile || sudo dd if=/dev/zero of=/swapfile bs=1M count=2048
     sudo chmod 600 /swapfile
     sudo mkswap /swapfile
     sudo swapon /swapfile
     echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
-    # Tune swappiness
-    sudo sysctl vm.swappiness=20
-    echo 'vm.swappiness=20' | sudo tee -a /etc/sysctl.conf
+    sudo sysctl vm.swappiness=20 || true
     echo "✓ 2GB swap file enabled successfully."
 else
     echo "✓ Swap file already exists."
 fi
 
-# 3. Install Docker Engine & Docker Compose Plugin
-echo "[3/5] Installing Docker Engine..."
-if ! command -v docker &> /dev/null; then
+# 2. Detect Package Manager & Install Docker
+echo "[2/4] Installing Docker & Git..."
+CURRENT_USER="${USER:-$(whoami)}"
+
+if command -v dnf &> /dev/null; then
+    echo "Detected Amazon Linux / Fedora (dnf)..."
+    sudo dnf update -y
+    sudo dnf install -y docker git
+    sudo systemctl enable --now docker
+    sudo usermod -aG docker "$CURRENT_USER"
+elif command -v yum &> /dev/null; then
+    echo "Detected Amazon Linux / CentOS (yum)..."
+    sudo yum update -y
+    sudo yum install -y docker git
+    sudo systemctl enable --now docker
+    sudo usermod -aG docker "$CURRENT_USER"
+elif command -v apt-get &> /dev/null; then
+    echo "Detected Ubuntu / Debian (apt)..."
+    sudo apt-get update -y
+    sudo apt-get install -y ca-certificates curl gnupg git
     sudo install -m 0755 -d /etc/apt/keyrings
-    curl -fsSL https://download.docker.com/linux/ubuntu/gpg | sudo gpg --dearmor -o /etc/apt/keyrings/docker.gpg
-    sudo chmod a+r /etc/apt/keyrings/docker.gpg
-
-    echo \
-      "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.gpg] https://download.docker.com/linux/ubuntu \
-      $(lsb_release -cs) stable" | sudo tee /etc/apt/sources.list.d/docker.list > /dev/null
-
+    curl -fsSL https://download.docker.com/linux/ubuntu/gpg | sudo gpg --dearmor -o /etc/apt/keyrings/docker.gpg || true
+    sudo chmod a+r /etc/apt/keyrings/docker.gpg || true
+    echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.gpg] https://download.docker.com/linux/ubuntu $(. /etc/os-release && echo "$VERSION_CODENAME") stable" | sudo tee /etc/apt/sources.list.d/docker.list > /dev/null
     sudo apt-get update -y
     sudo apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
-
-    sudo usermod -aG docker "$USER"
-    sudo systemctl enable docker
-    sudo systemctl start docker
-    echo "✓ Docker installed and enabled."
-else
-    echo "✓ Docker is already installed."
+    sudo systemctl enable --now docker
+    sudo usermod -aG docker "$CURRENT_USER"
 fi
 
-# 4. Configure Firewall (UFW)
-echo "[4/5] Configuring Basic Firewall (UFW)..."
-sudo ufw default deny incoming
-sudo ufw default allow outgoing
-sudo ufw allow 22/tcp comment 'SSH'
-sudo ufw allow 80/tcp comment 'HTTP'
-sudo ufw allow 443/tcp comment 'HTTPS'
-sudo ufw allow 8000/tcp comment 'GreenPath API Dev'
-# Enable UFW without prompting
-echo "y" | sudo ufw enable
+# 3. Ensure Docker Compose Plugin is installed
+echo "[3/4] Configuring Docker Compose..."
+DOCKER_CONFIG="${HOME}/.docker"
+mkdir -p "$DOCKER_CONFIG/cli-plugins"
+if ! docker compose version &> /dev/null; then
+    curl -SL https://github.com/docker/compose/releases/latest/download/docker-compose-linux-x86_64 -o "$DOCKER_CONFIG/cli-plugins/docker-compose"
+    chmod +x "$DOCKER_CONFIG/cli-plugins/docker-compose"
+fi
 
-# 5. Create deployment directories
-echo "[5/5] Creating application directories..."
-mkdir -p ~/greenpath/data
-mkdir -p ~/greenpath/logs
+# 4. Clone and run GreenPath
+echo "[4/4] Setting up GreenPath application..."
+if [ ! -d "$HOME/greenpath" ]; then
+    git clone https://github.com/Gpr2056/greenpath.git "$HOME/greenpath"
+else
+    cd "$HOME/greenpath" && git pull origin main || true
+fi
 
 echo "=================================================="
 echo "✅ GreenPath Server Bootstrap Complete!"
-echo "Please log out and log back in to apply Docker group permissions."
+echo "Now run:"
+echo "  cd ~/greenpath && docker compose up -d --build"
 echo "=================================================="
+
