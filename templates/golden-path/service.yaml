@@ -1,0 +1,38 @@
+# ==============================================================================
+# GreenPath Golden-Path Service Specification
+# Every developer microservice registers its green SLO policy through this file.
+# ==============================================================================
+
+schema_version: "greenpath.idp/v1"
+service:
+  name: "payment-gateway"
+  team: "payments-svc"
+  description: "High-throughput credit card processing and settlement service"
+
+sla_and_green_slo:
+  # Tier choices:
+  # - critical: bypasses all deferral windows (runs immediately, zero delay)
+  # - standard: defers up to deadline_hours if carbon/water grid intensity is high
+  # - batch: maximum deferral flexibility, pauses if team budget is breached
+  tier: "standard"
+
+  # Maximum allowable delay before the pipeline MUST execute (hours)
+  deadline_hours: 4.0
+
+  # Temporal flexibility percentage (0% to 100%)
+  flexibility_pct: 60.0
+
+  # Maximum acceptable carbon emission per pipeline run (gCO2eq)
+  carbon_cap_gco2e: 450.0
+
+  # Optional maximum operational water consumption per run (Liters)
+  water_cap_liters: 30.0
+
+infrastructure:
+  preferred_region: "us-east-1"
+  fallback_regions:
+    - "us-west-2"
+    - "eu-north-1"
+  runner:
+    arch: "arm64"  # AWS Graviton (t4g) preferred for 30%+ energy savings
+    instance_type: "t4g.medium"

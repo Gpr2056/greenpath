@@ -1,0 +1,71 @@
+{
+  "regions": {
+    "us-east-1": {
+      "grid_zone": "US-MIDA-PJM",
+      "pue": 1.135,
+      "wue_site_l_per_kwh": 0.55,
+      "ewif_default_l_per_kwh": 1.18,
+      "wsf": 0.25,
+      "cooling_type": "hybrid_evaporative"
+    },
+    "us-west-2": {
+      "grid_zone": "US-NW-PACW",
+      "pue": 1.135,
+      "wue_site_l_per_kwh": 0.30,
+      "ewif_default_l_per_kwh": 0.42,
+      "wsf": 0.35,
+      "cooling_type": "free_air_economizer"
+    },
+    "us-west-1": {
+      "grid_zone": "US-CAL-CISO",
+      "pue": 1.135,
+      "wue_site_l_per_kwh": 0.85,
+      "ewif_default_l_per_kwh": 0.68,
+      "wsf": 0.85,
+      "cooling_type": "evaporative_stressed"
+    },
+    "eu-north-1": {
+      "grid_zone": "SE-SE3",
+      "pue": 1.10,
+      "wue_site_l_per_kwh": 0.05,
+      "ewif_default_l_per_kwh": 0.08,
+      "wsf": 0.05,
+      "cooling_type": "free_air_nordic"
+    },
+    "eu-central-1": {
+      "grid_zone": "DE",
+      "pue": 1.135,
+      "wue_site_l_per_kwh": 0.18,
+      "ewif_default_l_per_kwh": 0.92,
+      "wsf": 0.30,
+      "cooling_type": "air_cooled_chiller"
+    },
+    "ap-south-1": {
+      "grid_zone": "IN-WE",
+      "pue": 1.25,
+      "wue_site_l_per_kwh": 1.45,
+      "ewif_default_l_per_kwh": 1.65,
+      "wsf": 0.90,
+      "cooling_type": "evaporative_tropical"
+    }
+  },
+  "fuel_mix_water_factors_l_per_kwh": {
+    "coal": 1.85,
+    "gas": 0.78,
+    "nuclear": 2.30,
+    "biomass": 2.10,
+    "hydro": 4.50,
+    "hydro_thermoelectric_parity": 0.00,
+    "geothermal": 1.40,
+    "solar": 0.02,
+    "wind": 0.004,
+    "unknown": 1.10
+  },
+  "fallback_default": {
+    "pue": 1.15,
+    "wue_site_l_per_kwh": 0.50,
+    "ewif_default_l_per_kwh": 1.10,
+    "wsf": 0.30,
+    "cooling_type": "default_mixed"
+  }
+}

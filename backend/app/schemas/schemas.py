@@ -1,0 +1,124 @@
+from typing import Optional, List, Dict, Any
+from datetime import datetime
+from pydantic import BaseModel, Field
+
+# --- Auth Schemas ---
+class Token(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+    username: str
+    role: str
+
+class LoginRequest(BaseModel):
+    username: str
+    password: str
+
+class UserCreate(BaseModel):
+    username: str
+    email: str
+    password: str
+    role: str = "developer"
+    team_name: Optional[str] = None
+
+class UserOut(BaseModel):
+    id: int
+    username: str
+    email: str
+    role: str
+    team_id: Optional[int] = None
+    created_at: datetime
+
+    class Config:
+        from_attributes = True
+
+# --- Service Catalog Schemas ---
+class ServiceCreate(BaseModel):
+    name: str
+    team_name: str
+    repo_url: Optional[str] = None
+    tier: str = Field(default="standard", description="critical | standard | batch")
+    deadline_hours: float = 4.0
+    flexibility_pct: float = 50.0
+    carbon_cap_gco2e: float = 500.0
+    water_cap_liters: Optional[float] = None
+    preferred_region: str = "us-east-1"
+
+class ServiceOut(BaseModel):
+    id: int
+    name: str
+    team_id: int
+    tier: str
+    deadline_hours: float
+    flexibility_pct: float
+    carbon_cap_gco2e: float
+    water_cap_liters: Optional[float]
+    preferred_region: str
+    created_at: datetime
+
+    class Config:
+        from_attributes = True
+
+# --- Carbon & Water Gate Request/Response ---
+class GateCheckRequest(BaseModel):
+    service_name: str
+    team_name: str
+    branch: str = "main"
+    commit_sha: Optional[str] = None
+    tier: Optional[str] = "standard"
+    preferred_region: Optional[str] = "us-east-1"
+    deadline_hours: Optional[float] = 4.0
+    estimated_duration_seconds: Optional[float] = 300.0  # 5 min default
+
+class GateCheckResponse(BaseModel):
+    decision: str  # RUN_NOW | DEFER | DENY
+    reason: str
+    recommended_region: str
+    current_carbon_intensity: float
+    current_water_intensity: float
+    scheduled_time: Optional[datetime] = None
+    delay_hours: float = 0.0
+    estimated_carbon_savings_pct: float = 0.0
+    estimated_water_savings_pct: float = 0.0
+
+# --- Telemetry Ingestion ---
+class RunTelemetryRequest(BaseModel):
+    run_id: str
+    service_name: str
+    team_name: str
+    branch: str = "main"
+    commit_sha: Optional[str] = None
+    status: str = "SUCCESS"
+    decision: str = "RUN_NOW"
+    duration_seconds: float
+    cpu_utilization_pct: float = 50.0
+    execution_region: str = "us-east-1"
+    baseline_region: str = "us-east-1"
+    instance_type: str = "t3.medium"
+
+# --- Budget & SLO Schemas ---
+class TeamBudgetOut(BaseModel):
+    team_name: str
+    # Carbon Budget
+    carbon_allocated_gco2e: float
+    carbon_consumed_gco2e: float
+    carbon_remaining_pct: float
+    carbon_burn_rate_status: str  # OK, WARNING, BREACHED
+    # Water Budget
+    water_allocated_liters: Optional[float]
+    water_consumed_liters: Optional[float]
+    water_remaining_pct: Optional[float]
+    water_burn_rate_status: Optional[str]
+
+# --- DORA + Sustainability Summary ---
+class DoraMetricsSummary(BaseModel):
+    deployment_frequency_per_day: float
+    lead_time_for_changes_hours: float
+    change_failure_rate_pct: float
+    mean_time_to_recovery_hours: float
+    total_deploys: int
+    total_carbon_consumed_kg: float
+    total_carbon_saved_kg: float
+    total_water_consumed_liters: float
+    total_water_saved_liters: float
+    avg_carbon_per_deploy_g: float
+    avg_water_per_deploy_l: float

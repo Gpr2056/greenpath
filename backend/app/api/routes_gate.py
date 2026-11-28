@@ -1,0 +1,151 @@
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy.orm import Session
+from datetime import datetime, timezone
+import uuid
+
+from app.core.database import get_db
+from app.models.models import PipelineRun, Service, Team
+from app.schemas.schemas import GateCheckRequest, GateCheckResponse, RunTelemetryRequest
+from app.services.gate_service import gate_service
+from app.services.carbon_calculator import carbon_calculator
+from app.services.water_calculator import water_calculator
+from app.services.electricity_maps import electricity_service
+from app.services.slo_budget_service import slo_service
+
+router = APIRouter(prefix="/gate", tags=["Carbon & Water Gate"])
+
+@router.post("/check", response_model=GateCheckResponse)
+async def check_gate(req: GateCheckRequest, db: Session = Depends(get_db)):
+    """
+    Evaluates whether a CI/CD job should RUN_NOW or DEFER based on grid carbon & water intensity.
+    """
+    result = await gate_service.evaluate_gate(
+        db=db,
+        service_name=req.service_name,
+        team_name=req.team_name,
+        tier=req.tier or "standard",
+        preferred_region=req.preferred_region or "us-east-1",
+        deadline_hours=req.deadline_hours or 4.0
+    )
+    return GateCheckResponse(**result)
+
+@router.post("/telemetry")
+async def ingest_telemetry(req: RunTelemetryRequest, db: Session = Depends(get_db)):
+    """
+    Ingests executed pipeline telemetry, calculates exact Carbon and Water footprints,
+    and updates team budgets.
+    """
+    # Find or auto-register service and team
+    team = db.query(Team).filter(Team.name == req.team_name).first()
+    if not team:
+        team = Team(name=req.team_name, description=f"Auto-created team for {req.team_name}")
+        db.add(team)
+        db.commit()
+        db.refresh(team)
+
+    service = db.query(Service).filter(Service.name == req.service_name).first()
+    if not service:
+        service = Service(
+            name=req.service_name,
+            team_id=team.id,
+            tier="standard",
+            preferred_region=req.execution_region
+        )
+        db.add(service)
+        db.commit()
+        db.refresh(service)
+
+    # Fetch intensity for the execution region
+    intensity = await electricity_service.get_live_intensity(req.execution_region)
+    ci = intensity["carbon_intensity_gco2e_per_kwh"]
+    ewif = intensity["ewif_l_per_kwh"]
+
+    # Calculate Carbon Footprint
+    carbon_res = carbon_calculator.calculate_carbon_footprint(
+        duration_seconds=req.duration_seconds,
+        cpu_utilization_pct=req.cpu_utilization_pct,
+        carbon_intensity_gco2e_per_kwh=ci,
+        region=req.execution_region,
+        instance_type=req.instance_type,
+        baseline_region=req.baseline_region
+    )
+
+    # Calculate Water Footprint
+    water_res = water_calculator.calculate_water_footprint(
+        energy_it_kwh=carbon_res.energy_it_kwh,
+        region=req.execution_region,
+        live_ewif=ewif,
+        baseline_region=req.baseline_region
+    )
+
+    # Update Team SLO Budgets
+    slo_service.record_consumption(
+        db=db,
+        team_id=team.id,
+        carbon_gco2e=carbon_res.carbon_consumed_gco2e,
+        water_liters=water_res.water_total_liters
+    )
+
+    # Store PipelineRun record
+    run_record = PipelineRun(
+        run_id=req.run_id or f"run_{uuid.uuid4().hex[:10]}",
+        service_id=service.id,
+        team_name=req.team_name,
+        branch=req.branch,
+        commit_sha=req.commit_sha,
+        status=req.status,
+        decision=req.decision,
+        duration_seconds=req.duration_seconds,
+        cpu_utilization_pct=req.cpu_utilization_pct,
+        energy_it_kwh=carbon_res.energy_it_kwh,
+        energy_total_kwh=carbon_res.energy_total_kwh,
+        baseline_region=req.baseline_region,
+        execution_region=req.execution_region,
+        instance_type=req.instance_type,
+        carbon_intensity_gco2e_per_kwh=ci,
+        carbon_consumed_gco2e=carbon_res.carbon_consumed_gco2e,
+        baseline_carbon_gco2e=carbon_res.baseline_carbon_gco2e,
+        carbon_saved_gco2e=carbon_res.carbon_saved_gco2e,
+        carbon_savings_pct=carbon_res.carbon_savings_pct,
+        water_site_liters=water_res.water_site_liters,
+        water_source_liters=water_res.water_source_liters,
+        water_total_liters=water_res.water_total_liters,
+        baseline_water_liters=water_res.baseline_water_total_liters,
+        water_saved_liters=water_res.water_saved_liters,
+        water_savings_pct=water_res.water_savings_pct,
+        water_scarcity_impact_liters=water_res.water_scarcity_impact_liters,
+        wue_source_l_per_kwh=water_res.wue_source_l_per_kwh,
+        carbon_metrics={
+            "duration_s": carbon_res.duration_seconds,
+            "energy_it_kwh": carbon_res.energy_it_kwh,
+            "energy_total_kwh": carbon_res.energy_total_kwh,
+            "carbon_consumed_gco2e": carbon_res.carbon_consumed_gco2e,
+            "carbon_saved_gco2e": carbon_res.carbon_saved_gco2e
+        },
+        water_metrics={
+            "wue_site_l_per_kwh": water_res.wue_site_l_per_kwh,
+            "ewif_l_per_kwh": water_res.ewif_l_per_kwh,
+            "wue_source_l_per_kwh": water_res.wue_source_l_per_kwh,
+            "water_site_liters": water_res.water_site_liters,
+            "water_source_liters": water_res.water_source_liters,
+            "water_total_liters": water_res.water_total_liters,
+            "baseline_water_total_liters": water_res.baseline_water_total_liters,
+            "water_saved_liters": water_res.water_saved_liters,
+            "water_savings_pct": water_res.water_savings_pct,
+            "data_source": water_res.data_source
+        },
+        completed_at=datetime.now(timezone.utc)
+    )
+
+    db.add(run_record)
+    db.commit()
+    db.refresh(run_record)
+
+    return {
+        "status": "success",
+        "run_id": run_record.run_id,
+        "carbon_consumed_gco2e": carbon_res.carbon_consumed_gco2e,
+        "carbon_saved_gco2e": carbon_res.carbon_saved_gco2e,
+        "water_total_liters": water_res.water_total_liters,
+        "water_saved_liters": water_res.water_saved_liters
+    }
