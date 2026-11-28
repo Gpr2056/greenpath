@@ -72,6 +72,14 @@ else
     cd "$HOME/greenpath" && git pull origin main || true
 fi
 
+cd "$HOME/greenpath"
+if [ ! -f .env ] && [ -f .env.example ]; then
+    cp .env.example .env
+    sed -i 's/your_electricity_maps_api_key_here/em_hfSB47PZTAy722b2batEsyqA5NJEbJUQ/g' .env
+    sed -i 's/APP_MODE=DEMO/APP_MODE=LIVE/g' .env
+    echo "✓ Initialized .env with live Electricity Maps configuration."
+fi
+
 echo "=================================================="
 echo "✅ GreenPath Server Bootstrap Complete!"
 echo "Now run:"
