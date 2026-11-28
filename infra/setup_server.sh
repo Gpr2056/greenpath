@@ -55,13 +55,22 @@ elif command -v apt-get &> /dev/null; then
     sudo usermod -aG docker "$CURRENT_USER"
 fi
 
-# 3. Ensure Docker Compose Plugin is installed
-echo "[3/4] Configuring Docker Compose..."
+# 3. Ensure Docker Compose & Buildx Plugins are installed
+echo "[3/4] Configuring Docker Compose & Buildx..."
 DOCKER_CONFIG="${HOME}/.docker"
 mkdir -p "$DOCKER_CONFIG/cli-plugins"
+sudo mkdir -p /usr/local/lib/docker/cli-plugins
+
+# Install Buildx
+curl -SL https://github.com/docker/buildx/releases/download/v0.39.1/buildx-v0.39.1.linux-amd64 -o "$DOCKER_CONFIG/cli-plugins/docker-buildx"
+chmod +x "$DOCKER_CONFIG/cli-plugins/docker-buildx"
+sudo cp "$DOCKER_CONFIG/cli-plugins/docker-buildx" /usr/local/lib/docker/cli-plugins/docker-buildx
+
+# Install Docker Compose
 if ! docker compose version &> /dev/null; then
     curl -SL https://github.com/docker/compose/releases/latest/download/docker-compose-linux-x86_64 -o "$DOCKER_CONFIG/cli-plugins/docker-compose"
     chmod +x "$DOCKER_CONFIG/cli-plugins/docker-compose"
+    sudo cp "$DOCKER_CONFIG/cli-plugins/docker-compose" /usr/local/lib/docker/cli-plugins/docker-compose
 fi
 
 # 4. Clone and run GreenPath
