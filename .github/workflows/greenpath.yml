@@ -28,6 +28,8 @@ jobs:
           pip install -r backend/requirements.txt
 
       - name: Run Water & Carbon Formula Tests
+        env:
+          PYTHONPATH: backend
         run: |
           python -m pytest backend/tests -v
 
@@ -49,8 +51,8 @@ jobs:
           EC2_HOST: ${{ secrets.EC2_HOST }}
         run: |
           echo "Evaluating real-time grid carbon and water intensity..."
-          # Default fallback if EC2_HOST secret not yet populated during initial repo setup
-          TARGET_URL="${EC2_HOST:-http://localhost:8000}"
+          TARGET_HOST="${EC2_HOST:-16.179.200.10}"
+          CLEAN_HOST=$(echo "$TARGET_HOST" | sed -e 's|^[^/]*//||' -e 's|/.*$||')
 
           PAYLOAD='{
             "service_name": "payment-gateway",
@@ -62,25 +64,31 @@ jobs:
             "deadline_hours": 4.0
           }'
 
-          echo "Querying GreenPath Gate at $TARGET_URL/api/gate/check..."
-          RESPONSE=$(curl -s -m 10 -X POST "$TARGET_URL/api/gate/check" \
+          echo "Querying GreenPath Gate at http://$CLEAN_HOST/api/gate/check..."
+          RAW_RESP=$(curl -s -m 10 -X POST "http://$CLEAN_HOST/api/gate/check" \
             -H "Content-Type: application/json" \
-            -d "$PAYLOAD" || echo '{"decision":"RUN_NOW","recommended_region":"us-east-1","delay_hours":0.0,"reason":"Default fallback"}')
+            -d "$PAYLOAD" || curl -s -m 10 -X POST "http://$CLEAN_HOST:8000/api/gate/check" \
+            -H "Content-Type: application/json" \
+            -d "$PAYLOAD" || echo '')
 
-          echo "Gate Response: $RESPONSE"
-          DECISION=$(echo "$RESPONSE" | grep -o '"decision":"[^"]*' | cut -d'"' -f4 || echo "RUN_NOW")
-          REGION=$(echo "$RESPONSE" | grep -o '"recommended_region":"[^"]*' | cut -d'"' -f4 || echo "us-east-1")
-          DELAY=$(echo "$RESPONSE" | grep -o '"delay_hours":[^,]*' | cut -d':' -f2 || echo "0.0")
+          echo "Gate Raw Response: $RAW_RESP"
 
-          echo "decision=$DECISION" >> "$GITHUB_OUTPUT"
-          echo "recommended_region=$REGION" >> "$GITHUB_OUTPUT"
-          echo "delay_hours=$DELAY" >> "$GITHUB_OUTPUT"
-
-          if [ "$DECISION" = "DEFER" ]; then
-            echo "::warning::Workload deferred by +$DELAY hours to capture cleaner grid window."
-          else
-            echo "::notice::GreenPath Gate Approved: RUN_NOW in $REGION"
-          fi
+          python3 -c "
+          import json, sys
+          raw = '''$RAW_RESP'''.strip()
+          try:
+              data = json.loads(raw)
+          except Exception:
+              data = {'decision': 'RUN_NOW', 'recommended_region': 'us-east-1', 'delay_hours': 0.0}
+          decision = data.get('decision', 'RUN_NOW')
+          region = data.get('recommended_region', 'us-east-1')
+          delay = data.get('delay_hours', 0.0)
+          print(f'decision={decision}')
+          print(f'recommended_region={region}')
+          print(f'delay_hours={delay}')
+          with open(sys.argv[1], 'a') as f:
+              f.write(f'decision={decision}\nrecommended_region={region}\ndelay_hours={delay}\n')
+          " "$GITHUB_OUTPUT"
 
   deploy-to-ec2:
     name: 🚀 Live Deployment to AWS EC2
@@ -96,27 +104,47 @@ jobs:
           EC2_HOST: ${{ secrets.EC2_HOST }}
           SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
         run: |
-          if [ -z "$EC2_HOST" ] || [ -z "$SSH_KEY" ]; then
-            echo "EC2_HOST or EC2_SSH_KEY secrets not set yet. Skipping live SSH deployment step."
+          TARGET_HOST="${EC2_HOST:-16.179.200.10}"
+          if [ -z "$SSH_KEY" ]; then
+            echo "::warning::EC2_SSH_KEY secret not found in repository secrets. Skipping live SSH deployment step."
             exit 0
           fi
 
           echo "Setting up SSH Key..."
           mkdir -p ~/.ssh
-          echo "$SSH_KEY" > ~/.ssh/id_rsa
+          printf "%s\n" "$SSH_KEY" > ~/.ssh/id_rsa
           chmod 600 ~/.ssh/id_rsa
-          ssh-keyscan -H "$EC2_HOST" >> ~/.ssh/known_hosts
+          ssh-keyscan -H "$TARGET_HOST" >> ~/.ssh/known_hosts 2>/dev/null || true
 
-          echo "Deploying GreenPath containers to EC2 instance ($EC2_HOST)..."
-          ssh -o StrictHostKeyChecking=no ec2-user@"$EC2_HOST" << 'EOF'
+          # Auto-detect Ubuntu vs Amazon Linux
+          SSH_USER="ubuntu"
+          if ! ssh -i ~/.ssh/id_rsa -o ConnectTimeout=6 -o StrictHostKeyChecking=no ubuntu@"$TARGET_HOST" "echo ping" &>/dev/null; then
+            SSH_USER="ec2-user"
+          fi
+          echo "Selected SSH user: $SSH_USER"
+
+          ssh -i ~/.ssh/id_rsa -o StrictHostKeyChecking=no "$SSH_USER"@"$TARGET_HOST" bash -s << 'EOF'
             set -e
-            cd ~/greenpath || git clone https://github.com/${{ github.repository }} ~/greenpath
+            echo "Connected to AWS EC2 instance!"
+            if [ ! -d ~/greenpath ]; then
+              git clone https://github.com/${{ github.repository }} ~/greenpath
+            fi
             cd ~/greenpath
             git pull origin main || true
-            docker compose down || true
-            docker compose up -d --build
-            echo "GreenPath successfully deployed and running on EC2!"
-          EOF
+
+            # Create or update production .env in LIVE mode
+            if [ ! -f .env ]; then
+              cp .env.example .env
+            fi
+            sed -i "s|APP_MODE=.*|APP_MODE=LIVE|g" .env
+            sed -i "s|your_electricity_maps_api_key_here|em_hfSB47PZTAy722b2batEsyqA5NJEbJUQ|g" .env
+            sed -i "s|ELECTRICITY_MAPS_API_KEY=.*|ELECTRICITY_MAPS_API_KEY=em_hfSB47PZTAy722b2batEsyqA5NJEbJUQ|g" .env
+
+            echo "Starting GreenPath containers via Docker Compose..."
+            sudo docker compose down || docker compose down || true
+            sudo docker compose up -d --build || docker compose up -d --build
+            echo "✅ GreenPath successfully deployed and running live on AWS EC2!"
+EOF
 
   post-run-telemetry:
     name: 📊 Record Carbon & Water Telemetry
@@ -128,8 +156,10 @@ jobs:
         env:
           EC2_HOST: ${{ secrets.EC2_HOST }}
         run: |
-          TARGET_URL="${EC2_HOST:-http://localhost:8000}"
-          curl -s -X POST "$TARGET_URL/api/gate/telemetry" \
+          TARGET_HOST="${EC2_HOST:-16.179.200.10}"
+          CLEAN_HOST=$(echo "$TARGET_HOST" | sed -e 's|^[^/]*//||' -e 's|/.*$||')
+          echo "Ingesting execution telemetry to http://$CLEAN_HOST..."
+          curl -s -m 8 -X POST "http://$CLEAN_HOST/api/gate/telemetry" \
             -H "Content-Type: application/json" \
             -d '{
               "run_id": "gh_run_${{ github.run_id }}",
@@ -138,7 +168,22 @@ jobs:
               "branch": "${{ github.ref_name }}",
               "commit_sha": "${{ github.sha }}",
               "status": "${{ job.status }}",
-              "decision": "${{ needs.carbon-water-gate.outputs.decision }}",
+              "decision": "${{ needs.carbon-water-gate.outputs.decision || 'RUN_NOW' }}",
+              "duration_seconds": 185.0,
+              "cpu_utilization_pct": 52.0,
+              "execution_region": "${{ needs.carbon-water-gate.outputs.recommended_region || 'us-east-1' }}",
+              "baseline_region": "us-east-1",
+              "instance_type": "t3.micro"
+            }' || curl -s -m 8 -X POST "http://$CLEAN_HOST:8000/api/gate/telemetry" \
+            -H "Content-Type: application/json" \
+            -d '{
+              "run_id": "gh_run_${{ github.run_id }}",
+              "service_name": "payment-gateway",
+              "team_name": "payments-svc",
+              "branch": "${{ github.ref_name }}",
+              "commit_sha": "${{ github.sha }}",
+              "status": "${{ job.status }}",
+              "decision": "${{ needs.carbon-water-gate.outputs.decision || 'RUN_NOW' }}",
               "duration_seconds": 185.0,
               "cpu_utilization_pct": 52.0,
               "execution_region": "${{ needs.carbon-water-gate.outputs.recommended_region || 'us-east-1' }}",

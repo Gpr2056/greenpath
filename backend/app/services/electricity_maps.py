@@ -119,8 +119,46 @@ class ElectricityMapsService:
         }
 
     async def get_24h_forecast(self, region: str) -> List[Dict[str, Any]]:
-        """Generates hourly forecast for the next 24 hours."""
+        """Fetches live 24-hour forecast from Electricity Maps API v3, or falls back to diurnal curve."""
         now = datetime.now(timezone.utc)
+        if settings.APP_MODE.upper() == "LIVE" and self.api_key:
+            zone = self.get_zone_for_region(region)
+            try:
+                headers = {"auth-token": self.api_key}
+                async with httpx.AsyncClient(timeout=5.0) as client:
+                    resp = await client.get(
+                        f"{self.base_url}/carbon-intensity/forecast",
+                        params={"zone": zone},
+                        headers=headers
+                    )
+                    if resp.status_code == 200:
+                        data = resp.json()
+                        forecast_list = data.get("forecast", [])
+                        if forecast_list:
+                            reg_params = water_calculator.get_region_params(region)
+                            pue = reg_params.get("pue", 1.15)
+                            wue_site = reg_params.get("wue_site_l_per_kwh", 0.50)
+                            ewif = reg_params.get("ewif_default_l_per_kwh", 1.10)
+                            wue_source = round(wue_site + (ewif * pue), 4)
+
+                            live_forecast = []
+                            for idx, item in enumerate(forecast_list[:24]):
+                                ci = float(item.get("carbonIntensity", 350.0))
+                                live_forecast.append({
+                                    "region": region,
+                                    "grid_zone": zone,
+                                    "carbon_intensity_gco2e_per_kwh": ci,
+                                    "ewif_l_per_kwh": ewif,
+                                    "wue_source_l_per_kwh": wue_source,
+                                    "mode": "LIVE",
+                                    "hour_offset": idx,
+                                    "timestamp": item.get("datetime", now.isoformat())
+                                })
+                            return live_forecast
+            except Exception as e:
+                print(f"Warning: Live forecast query failed ({e}), using calibrated regional model.")
+
+        # Calibrated Diurnal Generation
         forecast = []
         for i in range(24):
             future_dt = now + timedelta(hours=i)

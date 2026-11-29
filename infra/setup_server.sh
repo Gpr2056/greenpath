@@ -29,7 +29,19 @@ fi
 echo "[2/4] Installing Docker & Git..."
 CURRENT_USER="${USER:-$(whoami)}"
 
-if command -v dnf &> /dev/null; then
+if command -v apt-get &> /dev/null; then
+    echo "Detected Ubuntu / Debian (apt)..."
+    sudo apt-get update -y
+    sudo apt-get install -y ca-certificates curl gnupg git ufw
+    sudo install -m 0755 -d /etc/apt/keyrings
+    curl -fsSL https://download.docker.com/linux/ubuntu/gpg | sudo gpg --dearmor -o /etc/apt/keyrings/docker.gpg || true
+    sudo chmod a+r /etc/apt/keyrings/docker.gpg || true
+    echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.gpg] https://download.docker.com/linux/ubuntu $(. /etc/os-release && echo "$VERSION_CODENAME") stable" | sudo tee /etc/apt/sources.list.d/docker.list > /dev/null
+    sudo apt-get update -y
+    sudo apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+    sudo systemctl enable --now docker
+    sudo usermod -aG docker "$CURRENT_USER"
+elif command -v dnf &> /dev/null; then
     echo "Detected Amazon Linux / Fedora (dnf)..."
     sudo dnf update -y
     sudo dnf install -y docker git
@@ -41,39 +53,22 @@ elif command -v yum &> /dev/null; then
     sudo yum install -y docker git
     sudo systemctl enable --now docker
     sudo usermod -aG docker "$CURRENT_USER"
-elif command -v apt-get &> /dev/null; then
-    echo "Detected Ubuntu / Debian (apt)..."
-    sudo apt-get update -y
-    sudo apt-get install -y ca-certificates curl gnupg git
-    sudo install -m 0755 -d /etc/apt/keyrings
-    curl -fsSL https://download.docker.com/linux/ubuntu/gpg | sudo gpg --dearmor -o /etc/apt/keyrings/docker.gpg || true
-    sudo chmod a+r /etc/apt/keyrings/docker.gpg || true
-    echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.gpg] https://download.docker.com/linux/ubuntu $(. /etc/os-release && echo "$VERSION_CODENAME") stable" | sudo tee /etc/apt/sources.list.d/docker.list > /dev/null
-    sudo apt-get update -y
-    sudo apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
-    sudo systemctl enable --now docker
-    sudo usermod -aG docker "$CURRENT_USER"
 fi
 
-# 3. Ensure Docker Compose & Buildx Plugins are installed
-echo "[3/4] Configuring Docker Compose & Buildx..."
-DOCKER_CONFIG="${HOME}/.docker"
-mkdir -p "$DOCKER_CONFIG/cli-plugins"
-sudo mkdir -p /usr/local/lib/docker/cli-plugins
-
-# Install Buildx
-curl -SL https://github.com/docker/buildx/releases/download/v0.39.1/buildx-v0.39.1.linux-amd64 -o "$DOCKER_CONFIG/cli-plugins/docker-buildx"
-chmod +x "$DOCKER_CONFIG/cli-plugins/docker-buildx"
-sudo cp "$DOCKER_CONFIG/cli-plugins/docker-buildx" /usr/local/lib/docker/cli-plugins/docker-buildx
-
-# Install Docker Compose
+# 3. Ensure Docker Compose is working
+echo "[3/4] Verifying Docker Compose..."
 if ! docker compose version &> /dev/null; then
-    curl -SL https://github.com/docker/compose/releases/latest/download/docker-compose-linux-x86_64 -o "$DOCKER_CONFIG/cli-plugins/docker-compose"
+    echo "Installing Docker Compose standalone binary..."
+    DOCKER_CONFIG="${HOME}/.docker"
+    mkdir -p "$DOCKER_CONFIG/cli-plugins"
+    curl -SL "https://github.com/docker/compose/releases/latest/download/docker-compose-linux-x86_64" -o "$DOCKER_CONFIG/cli-plugins/docker-compose"
     chmod +x "$DOCKER_CONFIG/cli-plugins/docker-compose"
-    sudo cp "$DOCKER_CONFIG/cli-plugins/docker-compose" /usr/local/lib/docker/cli-plugins/docker-compose
+    sudo mkdir -p /usr/local/lib/docker/cli-plugins
+    sudo cp "$DOCKER_CONFIG/cli-plugins/docker-compose" /usr/local/lib/docker/cli-plugins/docker-compose || true
 fi
+docker compose version || true
 
-# 4. Clone and run GreenPath
+# 4. Clone and configure GreenPath
 echo "[4/4] Setting up GreenPath application..."
 if [ ! -d "$HOME/greenpath" ]; then
     git clone https://github.com/Gpr2056/greenpath.git "$HOME/greenpath"
@@ -84,14 +79,16 @@ fi
 cd "$HOME/greenpath"
 if [ ! -f .env ] && [ -f .env.example ]; then
     cp .env.example .env
-    sed -i 's/your_electricity_maps_api_key_here/em_hfSB47PZTAy722b2batEsyqA5NJEbJUQ/g' .env
-    sed -i 's/APP_MODE=DEMO/APP_MODE=LIVE/g' .env
-    echo "✓ Initialized .env with live Electricity Maps configuration."
 fi
+sed -i 's/your_electricity_maps_api_key_here/em_hfSB47PZTAy722b2batEsyqA5NJEbJUQ/g' .env || true
+sed -i 's/APP_MODE=.*/APP_MODE=LIVE/g' .env || true
+sed -i 's/ELECTRICITY_MAPS_API_KEY=.*/ELECTRICITY_MAPS_API_KEY=em_hfSB47PZTAy722b2batEsyqA5NJEbJUQ/g' .env || true
+
+# Start Docker Compose
+sudo docker compose down || docker compose down || true
+sudo docker compose up -d --build || docker compose up -d --build
 
 echo "=================================================="
 echo "✅ GreenPath Server Bootstrap Complete!"
-echo "Now run:"
-echo "  cd ~/greenpath && docker compose up -d --build"
+echo "Your live platform is running at: http://$(curl -s http://checkip.amazonaws.com || echo 'YOUR_EC2_IP')"
 echo "=================================================="
-
