@@ -153,7 +153,9 @@ def test_github_workflow_sends_service_identity_and_leaves_policy_to_catalog():
     payload_line = next(line for line in workflow.splitlines() if "PAYLOAD=$(python3 -c" in line)
 
     assert 'os.environ["GATE_SERVICE_NAME"]' in payload_line
+    assert 'os.environ["GATE_TEAM_NAME"]' in payload_line
     assert "GATE_SERVICE_NAME=$(awk" in workflow
+    assert "GATE_TEAM_NAME=$(awk" in workflow
     for policy_field in (
         "tier",
         "preferred_region",

@@ -83,12 +83,14 @@ jobs:
           CLEAN_HOST=$(echo "$TARGET_HOST" | sed -e 's|^[^/]*//||' -e 's|/.*$||')
 
           GATE_SERVICE_NAME=$(awk '/^service:/{service=1; next} service && /^[^[:space:]]/{exit} service && /^[[:space:]]+name:/{gsub(/"/, "", $2); print $2; exit}' templates/golden-path/service.yaml)
-          if [ -z "$GATE_SERVICE_NAME" ]; then
-            echo "::error::Service configuration has no workload name."
+          GATE_TEAM_NAME=$(awk '/^service:/{service=1; next} service && /^[^[:space:]]/{exit} service && /^[[:space:]]+team:/{gsub(/"/, "", $2); print $2; exit}' templates/golden-path/service.yaml)
+          if [ -z "$GATE_SERVICE_NAME" ] || [ -z "$GATE_TEAM_NAME" ]; then
+            echo "::error::Service configuration must include workload name and team."
             exit 1
           fi
           export GATE_SERVICE_NAME
-          PAYLOAD=$(python3 -c 'import json, os; print(json.dumps({"service_name":os.environ["GATE_SERVICE_NAME"],"branch":os.environ["GATE_BRANCH"],"commit_sha":os.environ["GATE_COMMIT_SHA"],"run_id":os.environ["GATE_RUN_ID"]}))')
+          export GATE_TEAM_NAME
+          PAYLOAD=$(python3 -c 'import json, os; print(json.dumps({"service_name":os.environ["GATE_SERVICE_NAME"],"team_name":os.environ["GATE_TEAM_NAME"],"branch":os.environ["GATE_BRANCH"],"commit_sha":os.environ["GATE_COMMIT_SHA"],"run_id":os.environ["GATE_RUN_ID"]}))')
 
           echo "Querying GreenPath Gate at http://$CLEAN_HOST/api/gate/check..."
           if ! RAW_RESP=$(curl -fsS -m 10 -X POST "http://$CLEAN_HOST/api/gate/check" -H "Content-Type: application/json" -d "$PAYLOAD" || curl -fsS -m 10 -X POST "http://$CLEAN_HOST:8000/api/gate/check" -H "Content-Type: application/json" -d "$PAYLOAD"); then
