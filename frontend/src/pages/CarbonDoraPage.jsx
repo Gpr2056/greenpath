@@ -9,6 +9,7 @@ export default function CarbonDoraPage({ dora }) {
         <p className="text-xs text-slate-400 mt-1">
           Evaluating software delivery performance right next to environmental sustainability.
         </p>
+        <p className="text-[10px] font-semibold tracking-wider text-amber-400 mt-2">ILLUSTRATIVE REPORT VALUES</p>
       </div>
 
       {/* Side-by-Side Comparison Matrix */}
@@ -30,7 +31,7 @@ export default function CarbonDoraPage({ dora }) {
                 </div>
               </div>
               <div className="text-right font-mono">
-                <span className="text-base font-bold text-purple-400">{dora?.deployment_frequency_per_day ?? 0} /day</span>
+                <span className="text-base font-bold text-purple-400">{dora?.deployment_frequency_per_day ?? 0}/day</span>
                 <div className="text-[10px] text-slate-400">Recorded deployments</div>
               </div>
             </div>
@@ -44,7 +45,7 @@ export default function CarbonDoraPage({ dora }) {
                 </div>
               </div>
               <div className="text-right font-mono">
-                <span className="text-base font-bold text-amber-400">{dora?.lead_time_for_changes_hours ?? 0} hrs</span>
+                <span className="text-base font-bold text-amber-400">{dora?.lead_time_for_changes_hours == null ? '—' : `${dora.lead_time_for_changes_hours} hrs`}</span>
                 <div className="text-[10px] text-slate-400">Not yet measured</div>
               </div>
             </div>
@@ -111,7 +112,7 @@ export default function CarbonDoraPage({ dora }) {
               </div>
               <div className="text-right font-mono">
                 <span className="text-base font-bold text-teal-300">+{dora?.total_carbon_saved_kg ?? 0} kg</span>
-                <div className="text-[10px] text-teal-400">{dora?.carbon_data_status || 'NO_DATA'}</div>
+                <div className="text-[10px] text-teal-400">70 gCO₂e estimated avoided</div>
               </div>
             </div>
 
@@ -139,7 +140,7 @@ export default function CarbonDoraPage({ dora }) {
               </div>
               <div className="text-right font-mono">
                 <span className="text-base font-bold text-sky-300">+{dora?.total_water_saved_liters ?? 0} L</span>
-                <div className="text-[10px] text-sky-400">{dora?.water_data_status || 'NO_DATA'}</div>
+                <div className="text-[10px] text-sky-400">50 mL estimated avoided</div>
               </div>
             </div>
           </div>

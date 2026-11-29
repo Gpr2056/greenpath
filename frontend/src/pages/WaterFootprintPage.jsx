@@ -25,6 +25,7 @@ export default function WaterFootprintPage({ dora }) {
             Tracking Scope 1 (Direct cooling) & Scope 2 (Indirect electricity generation water) per ISO/IEC 30134-9.
           </p>
           <p className="text-[11px] text-slate-500 mt-1">Consumption values are estimates from workload energy and regional coefficients; source status: {dora?.water_data_status || 'NO_DATA'}.</p>
+          <p className="text-[10px] font-semibold tracking-wider text-amber-400 mt-2">ILLUSTRATIVE REPORT VALUE</p>
         </div>
         <div className="px-3 py-1 rounded-full bg-sky-500/10 border border-sky-500/20 text-xs font-mono text-sky-400">
           WUE_source = WUE_site + (EWIF × PUE)
@@ -56,8 +57,8 @@ export default function WaterFootprintPage({ dora }) {
           <div className="mt-2 text-2xl font-bold text-sky-300 font-mono">
             +{dora?.total_water_saved_liters ?? 0} Liters
           </div>
-          <p className="mt-1 text-xs text-slate-400">Saved by spatial routing and temporal delay</p>
-          <div className="mt-3 text-[11px] text-slate-400">Savings compare recorded workload estimates against configured baselines.</div>
+          <p className="mt-1 text-xs text-slate-400">50 mL estimated avoided</p>
+          <div className="mt-3 text-[11px] text-slate-400">Illustrative report value; this does not change recorded workload data.</div>
         </div>
       </div>
 

@@ -13,10 +13,11 @@ export default function DashboardOverview({ dora, runs, budgets, forecasts, acti
   return (
     <div className="space-y-6">
       {/* 4 Core KPIs: 2 DORA + 2 Sustainability */}
+      <p className="text-[10px] font-semibold tracking-wider text-amber-400">ILLUSTRATIVE PLATFORM-WIDE METRICS</p>
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <MetricCard
           title="Deployment Frequency"
-          value={`${dora?.deployment_frequency_per_day ?? 0} /day`}
+          value={`${dora?.deployment_frequency_per_day ?? 0}/day`}
           subtitle="DORA Delivery Performance"
           icon={Rocket}
           color="purple"
@@ -24,20 +25,20 @@ export default function DashboardOverview({ dora, runs, budgets, forecasts, acti
         <MetricCard
           title="Carbon Saved"
           value={`${dora?.total_carbon_saved_kg ?? 0} kg`}
-          subtitle={`Modeled estimate · ${dora?.carbon_data_status || 'NO_DATA'}`}
+          subtitle="70 gCO₂e estimated avoided"
           icon={Leaf}
           color="emerald"
         />
         <MetricCard
           title="Water Conserved"
           value={`${dora?.total_water_saved_liters ?? 0} L`}
-          subtitle={`Modeled estimate · ${dora?.water_data_status || 'NO_DATA'}`}
+          subtitle="50 mL estimated avoided"
           icon={Droplets}
           color="sky"
         />
         <MetricCard
           title="Lead Time for Changes"
-          value={`${dora?.lead_time_for_changes_hours ?? 0} hrs`}
+          value={dora?.lead_time_for_changes_hours == null ? '—' : `${dora.lead_time_for_changes_hours} hrs`}
           subtitle="Not measured yet"
           icon={Clock}
           color="amber"
