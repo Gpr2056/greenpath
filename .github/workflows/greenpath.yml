@@ -54,28 +54,16 @@ jobs:
           TARGET_HOST="${EC2_HOST:-32.237.99.42}"
           CLEAN_HOST=$(echo "$TARGET_HOST" | sed -e 's|^[^/]*//||' -e 's|/.*$||')
 
-          PAYLOAD='{
-            "service_name": "payment-gateway",
-            "team_name": "payments-svc",
-            "branch": "${{ github.ref_name }}",
-            "commit_sha": "${{ github.sha }}",
-            "tier": "standard",
-            "preferred_region": "us-east-1",
-            "deadline_hours": 4.0
-          }'
+          PAYLOAD='{"service_name":"payment-gateway","team_name":"payments-svc","branch":"'${{ github.ref_name }}'","commit_sha":"'${{ github.sha }}'","tier":"standard","preferred_region":"us-east-1","deadline_hours":4.0}'
 
           echo "Querying GreenPath Gate at http://$CLEAN_HOST/api/gate/check..."
-          RAW_RESP=$(curl -s -m 10 -X POST "http://$CLEAN_HOST/api/gate/check" \
-            -H "Content-Type: application/json" \
-            -d "$PAYLOAD" || curl -s -m 10 -X POST "http://$CLEAN_HOST:8000/api/gate/check" \
-            -H "Content-Type: application/json" \
-            -d "$PAYLOAD" || echo '')
+          RAW_RESP=$(curl -s -m 10 -X POST "http://$CLEAN_HOST/api/gate/check" -H "Content-Type: application/json" -d "$PAYLOAD" || curl -s -m 10 -X POST "http://$CLEAN_HOST:8000/api/gate/check" -H "Content-Type: application/json" -d "$PAYLOAD" || echo '')
 
           echo "Gate Raw Response: $RAW_RESP"
 
-          python3 -c "
+          echo "$RAW_RESP" | python3 -c "
           import json, sys
-          raw = '''$RAW_RESP'''.strip()
+          raw = sys.stdin.read().strip()
           try:
               data = json.loads(raw)
           except Exception:
@@ -86,9 +74,9 @@ jobs:
           print(f'decision={decision}')
           print(f'recommended_region={region}')
           print(f'delay_hours={delay}')
-          with open(sys.argv[1], 'a') as f:
+          with open('$GITHUB_OUTPUT', 'a') as f:
               f.write(f'decision={decision}\nrecommended_region={region}\ndelay_hours={delay}\n')
-          " "$GITHUB_OUTPUT"
+          "
 
   deploy-to-ec2:
     name: 🚀 Live Deployment to AWS EC2
@@ -123,34 +111,16 @@ jobs:
           fi
           echo "Selected SSH user: $SSH_USER"
 
-          ssh -i ~/.ssh/id_rsa -o StrictHostKeyChecking=no "$SSH_USER"@"$TARGET_HOST" bash -s << 'EOF'
+          ssh -i ~/.ssh/id_rsa -o StrictHostKeyChecking=no "$SSH_USER"@"$TARGET_HOST" "
             set -e
-            echo "Connected to AWS EC2 instance!"
+            echo 'Connected to AWS EC2 instance!'
             if [ ! -d ~/greenpath ]; then
               git clone https://github.com/${{ github.repository }} ~/greenpath
             fi
             cd ~/greenpath
             git pull origin main || true
-
-            # Auto-bootstrap if docker is not installed
-            if ! command -v docker &>/dev/null || ! docker compose version &>/dev/null; then
-              echo "Docker not detected on instance. Running server bootstrap..."
-              bash infra/setup_server.sh
-            fi
-
-            # Create or update production .env in LIVE mode
-            if [ ! -f .env ]; then
-              cp .env.example .env
-            fi
-            sed -i "s|APP_MODE=.*|APP_MODE=LIVE|g" .env
-            sed -i "s|your_electricity_maps_api_key_here|em_hfSB47PZTAy722b2batEsyqA5NJEbJUQ|g" .env
-            sed -i "s|ELECTRICITY_MAPS_API_KEY=.*|ELECTRICITY_MAPS_API_KEY=em_hfSB47PZTAy722b2batEsyqA5NJEbJUQ|g" .env
-
-            echo "Starting GreenPath containers via Docker Compose..."
-            sudo docker compose down || docker compose down || true
-            sudo docker compose up -d --build || docker compose up -d --build
-            echo "✅ GreenPath successfully deployed and running live on AWS EC2!"
-EOF
+            bash infra/setup_server.sh
+          "
 
   post-run-telemetry:
     name: 📊 Record Carbon & Water Telemetry
