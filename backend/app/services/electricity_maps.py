@@ -26,8 +26,10 @@ class ElectricityMapsService:
         return "US-MIDA-PJM"
 
     async def get_live_intensity(self, region: str) -> Dict[str, Any]:
-        """Fetches live carbon and water intensity, with automatic DEMO fallback."""
-        if settings.APP_MODE.upper() == "LIVE" and self.api_key:
+        """Fetch live intensity; production failures use labeled static fallbacks."""
+        if settings.APP_MODE.upper() == "LIVE":
+            if not self.api_key or region not in self.config.get("regions", {}):
+                return self._generate_static_fallback_intensity(region)
             zone = self.get_zone_for_region(region)
             try:
                 headers = {"auth-token": self.api_key}
@@ -39,7 +41,9 @@ class ElectricityMapsService:
                     )
                     if resp.status_code == 200:
                         data = resp.json()
-                        carbon_ci = float(data.get("carbonIntensity", 350.0))
+                        carbon_value = data.get("carbonIntensity")
+                        carbon_ci = float(carbon_value) if carbon_value is not None else 350.0
+                        carbon_source = "electricity_maps_live" if carbon_value is not None else "static_fallback"
                         
                         # Try water intensity endpoint if tier allows, else use fallback
                         live_ewif = None
@@ -50,7 +54,9 @@ class ElectricityMapsService:
                                 headers=headers
                             )
                             if w_resp.status_code == 200:
-                                live_ewif = float(w_resp.json().get("waterIntensity", 1.0))
+                                water_value = w_resp.json().get("waterIntensity")
+                                if water_value is not None and float(water_value) >= 0:
+                                    live_ewif = float(water_value)
                         except Exception:
                             pass
 
@@ -67,13 +73,36 @@ class ElectricityMapsService:
                             "ewif_l_per_kwh": ewif,
                             "wue_source_l_per_kwh": round(wue_source, 4),
                             "mode": "LIVE",
+                            "carbon_data_source": carbon_source,
+                            "water_data_source": "electricity_maps_live" if live_ewif is not None else "static_fallback",
+                            "data_status": "LIVE" if carbon_source == "electricity_maps_live" else "FALLBACK",
                             "timestamp": datetime.now(timezone.utc).isoformat()
                         }
             except Exception:
                 pass  # Fall back seamlessly to DEMO mode if API times out or fails
 
+            return self._generate_static_fallback_intensity(region)
+
         # DEMO Synthetic Realistic Diurnal Generation
         return self._generate_synthetic_intensity(region, datetime.now(timezone.utc))
+
+    def _generate_static_fallback_intensity(self, region: str) -> Dict[str, Any]:
+        params = water_calculator.get_region_params(region)
+        ewif = params.get("ewif_default_l_per_kwh", 1.10)
+        pue = params.get("pue", 1.15)
+        wue_site = params.get("wue_site_l_per_kwh", 0.50)
+        return {
+            "region": region,
+            "grid_zone": params.get("grid_zone", "UNKNOWN-ZONE"),
+            "carbon_intensity_gco2e_per_kwh": 350.0,
+            "ewif_l_per_kwh": ewif,
+            "wue_source_l_per_kwh": round(wue_site + ewif * pue, 4),
+            "mode": "FALLBACK",
+            "carbon_data_source": "static_fallback",
+            "water_data_source": "static_fallback",
+            "data_status": "FALLBACK",
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+        }
 
     def _generate_synthetic_intensity(self, region: str, dt: datetime) -> Dict[str, Any]:
         """
@@ -115,13 +144,18 @@ class ElectricityMapsService:
             "ewif_l_per_kwh": ewif,
             "wue_source_l_per_kwh": wue_source,
             "mode": "DEMO",
+            "carbon_data_source": "synthetic_demo",
+            "water_data_source": "synthetic_demo",
+            "data_status": "FALLBACK",
             "timestamp": dt.isoformat()
         }
 
     async def get_24h_forecast(self, region: str) -> List[Dict[str, Any]]:
         """Fetches live 24-hour forecast from Electricity Maps API v3, or falls back to diurnal curve."""
         now = datetime.now(timezone.utc)
-        if settings.APP_MODE.upper() == "LIVE" and self.api_key:
+        if settings.APP_MODE.upper() == "LIVE":
+            if not self.api_key or region not in self.config.get("regions", {}):
+                return self._static_fallback_forecast(region, now)
             zone = self.get_zone_for_region(region)
             try:
                 headers = {"auth-token": self.api_key}
@@ -143,20 +177,25 @@ class ElectricityMapsService:
 
                             live_forecast = []
                             for idx, item in enumerate(forecast_list[:24]):
-                                ci = float(item.get("carbonIntensity", 350.0))
+                                carbon_value = item.get("carbonIntensity")
+                                ci = float(carbon_value) if carbon_value is not None else 350.0
                                 live_forecast.append({
                                     "region": region,
                                     "grid_zone": zone,
                                     "carbon_intensity_gco2e_per_kwh": ci,
                                     "ewif_l_per_kwh": ewif,
                                     "wue_source_l_per_kwh": wue_source,
-                                    "mode": "LIVE",
+                                    "mode": "LIVE" if carbon_value is not None else "FALLBACK",
+                                    "carbon_data_source": "electricity_maps_live" if carbon_value is not None else "static_fallback",
+                                    "water_data_source": "static_fallback",
+                                    "data_status": "LIVE" if carbon_value is not None else "FALLBACK",
                                     "hour_offset": idx,
                                     "timestamp": item.get("datetime", now.isoformat())
                                 })
                             return live_forecast
             except Exception as e:
-                print(f"Warning: Live forecast query failed ({e}), using calibrated regional model.")
+                print(f"Warning: Live forecast query failed ({e}), using static regional fallback.")
+            return self._static_fallback_forecast(region, now)
 
         # Calibrated Diurnal Generation
         forecast = []
@@ -166,5 +205,12 @@ class ElectricityMapsService:
             sample["hour_offset"] = i
             forecast.append(sample)
         return forecast
+
+    def _static_fallback_forecast(self, region: str, now: datetime) -> List[Dict[str, Any]]:
+        sample = self._generate_static_fallback_intensity(region)
+        return [
+            {**sample, "hour_offset": i, "timestamp": (now + timedelta(hours=i)).isoformat()}
+            for i in range(24)
+        ]
 
 electricity_service = ElectricityMapsService()

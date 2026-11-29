@@ -13,9 +13,16 @@ jobs:
   lint-and-test:
     name: 🧪 Quality & Formula Validation
     runs-on: ubuntu-latest
+    outputs:
+      metrics_duration_seconds: ${{ steps.measure_runner_end.outputs.duration_seconds }}
+      metrics_cpu_utilization_pct: ${{ steps.measure_runner_end.outputs.cpu_utilization_pct }}
+      metrics_runner_cpu_count: ${{ steps.measure_runner_end.outputs.runner_cpu_count }}
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
+
+      - name: Start runner measurement
+        run: python pipeline/runner_metrics.py start --state "$RUNNER_TEMP/greenpath-runner-start.json"
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -33,6 +40,11 @@ jobs:
         run: |
           python -m pytest backend/tests -v
 
+      - name: Finish runner measurement
+        id: measure_runner_end
+        if: always()
+        run: python pipeline/runner_metrics.py finish --state "$RUNNER_TEMP/greenpath-runner-start.json"
+
   carbon-water-gate:
     name: 🌿 Carbon & Water Gate Evaluation
     needs: lint-and-test
@@ -41,9 +53,15 @@ jobs:
       decision: ${{ steps.gate.outputs.decision }}
       recommended_region: ${{ steps.gate.outputs.recommended_region }}
       delay_hours: ${{ steps.gate.outputs.delay_hours }}
+      metrics_duration_seconds: ${{ steps.measure_runner_end.outputs.duration_seconds }}
+      metrics_cpu_utilization_pct: ${{ steps.measure_runner_end.outputs.cpu_utilization_pct }}
+      metrics_runner_cpu_count: ${{ steps.measure_runner_end.outputs.runner_cpu_count }}
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
+
+      - name: Start runner measurement
+        run: python pipeline/runner_metrics.py start --state "$RUNNER_TEMP/greenpath-runner-start.json"
 
       - name: Evaluate Green Gate Policy
         id: gate
@@ -78,28 +96,50 @@ jobs:
               f.write(f'decision={decision}\nrecommended_region={region}\ndelay_hours={delay}\n')
           "
 
+      - name: Finish runner measurement
+        id: measure_runner_end
+        if: always()
+        run: python pipeline/runner_metrics.py finish --state "$RUNNER_TEMP/greenpath-runner-start.json"
+
   deploy-to-ec2:
     name: 🚀 Live Deployment to AWS EC2
     needs: carbon-water-gate
     if: github.ref == 'refs/heads/main' && needs.carbon-water-gate.outputs.decision != 'DENY'
     runs-on: ubuntu-latest
+    outputs:
+      metrics_duration_seconds: ${{ steps.measure_runner_end.outputs.duration_seconds }}
+      metrics_cpu_utilization_pct: ${{ steps.measure_runner_end.outputs.cpu_utilization_pct }}
+      metrics_runner_cpu_count: ${{ steps.measure_runner_end.outputs.runner_cpu_count }}
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
+
+      - name: Start runner measurement
+        run: python pipeline/runner_metrics.py start --state "$RUNNER_TEMP/greenpath-runner-start.json"
 
       - name: Deploy via SSH to AWS EC2
         env:
           EC2_HOST: ${{ secrets.EC2_HOST }}
           SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
           ELECTRICITY_MAPS_API_KEY: ${{ secrets.ELECTRICITY_MAPS_API_KEY }}
+          GREENPATH_TELEMETRY_TOKEN: ${{ secrets.GREENPATH_TELEMETRY_TOKEN }}
+          SECRET_KEY: ${{ secrets.SECRET_KEY }}
         run: |
           TARGET_HOST="${EC2_HOST:-32.237.99.42}"
           if [ -z "$SSH_KEY" ]; then
-            echo "::warning::EC2_SSH_KEY secret not found in repository secrets. Skipping live SSH deployment step."
-            exit 0
+            echo "::error::EC2_SSH_KEY secret not found in repository secrets. Cannot report deployment as successful."
+            exit 1
           fi
           if [ -z "$ELECTRICITY_MAPS_API_KEY" ]; then
             echo "::error::ELECTRICITY_MAPS_API_KEY secret is required for live deployment."
+            exit 1
+          fi
+          if [ -z "$GREENPATH_TELEMETRY_TOKEN" ]; then
+            echo "::error::GREENPATH_TELEMETRY_TOKEN secret is required for authenticated live telemetry."
+            exit 1
+          fi
+          if [ -z "$SECRET_KEY" ]; then
+            echo "::error::SECRET_KEY secret is required for the production JWT signing key."
             exit 1
           fi
 
@@ -116,7 +156,7 @@ jobs:
           fi
           echo "Selected SSH user: $SSH_USER"
 
-          printf '%s\n' "$ELECTRICITY_MAPS_API_KEY" | ssh -i ~/.ssh/id_rsa -o StrictHostKeyChecking=no "$SSH_USER"@"$TARGET_HOST" "
+          printf '%s\n%s\n%s\n' "$ELECTRICITY_MAPS_API_KEY" "$GREENPATH_TELEMETRY_TOKEN" "$SECRET_KEY" | ssh -i ~/.ssh/id_rsa -o StrictHostKeyChecking=no "$SSH_USER"@"$TARGET_HOST" "
             set -e
             echo 'Connected to AWS EC2 instance!'
             if [ ! -d ~/greenpath ]; then
@@ -124,50 +164,46 @@ jobs:
             fi
             cd ~/greenpath
             git pull origin main || true
-            bash infra/setup_server.sh --read-api-key-stdin
+            bash infra/setup_server.sh --read-deploy-secrets-stdin
           "
+
+      - name: Finish runner measurement
+        id: measure_runner_end
+        if: always()
+        run: python pipeline/runner_metrics.py finish --state "$RUNNER_TEMP/greenpath-runner-start.json"
 
   post-run-telemetry:
     name: 📊 Record Carbon & Water Telemetry
-    needs: [carbon-water-gate, deploy-to-ec2]
+    needs: [lint-and-test, carbon-water-gate, deploy-to-ec2]
     if: always()
     runs-on: ubuntu-latest
     steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
       - name: Send Telemetry to Platform
         env:
           EC2_HOST: ${{ secrets.EC2_HOST }}
+          LINT_DURATION_SECONDS: ${{ needs.lint-and-test.outputs.metrics_duration_seconds }}
+          LINT_CPU_UTILIZATION_PCT: ${{ needs.lint-and-test.outputs.metrics_cpu_utilization_pct }}
+          GATE_DURATION_SECONDS: ${{ needs.carbon-water-gate.outputs.metrics_duration_seconds }}
+          GATE_CPU_UTILIZATION_PCT: ${{ needs.carbon-water-gate.outputs.metrics_cpu_utilization_pct }}
+          DEPLOY_DURATION_SECONDS: ${{ needs.deploy-to-ec2.outputs.metrics_duration_seconds }}
+          DEPLOY_CPU_UTILIZATION_PCT: ${{ needs.deploy-to-ec2.outputs.metrics_cpu_utilization_pct }}
+          LINT_RUNNER_CPU_COUNT: ${{ needs.lint-and-test.outputs.metrics_runner_cpu_count }}
+          GATE_RUNNER_CPU_COUNT: ${{ needs.carbon-water-gate.outputs.metrics_runner_cpu_count }}
+          DEPLOY_RUNNER_CPU_COUNT: ${{ needs.deploy-to-ec2.outputs.metrics_runner_cpu_count }}
+          LINT_STATUS: ${{ needs.lint-and-test.result }}
+          GATE_STATUS: ${{ needs.carbon-water-gate.result }}
+          DEPLOY_STATUS: ${{ needs.deploy-to-ec2.result }}
+          GATE_DECISION: ${{ needs.carbon-water-gate.outputs.decision }}
+          WORKFLOW_STARTED_AT: ${{ github.run_started_at }}
+          GITHUB_RUNNER_REGION: ${{ vars.GITHUB_RUNNER_REGION }}
+          GREENPATH_HOST: ${{ secrets.EC2_HOST || '32.237.99.42' }}
+          GREENPATH_TELEMETRY_TOKEN: ${{ secrets.GREENPATH_TELEMETRY_TOKEN }}
         run: |
-          TARGET_HOST="${EC2_HOST:-32.237.99.42}"
-          CLEAN_HOST=$(echo "$TARGET_HOST" | sed -e 's|^[^/]*//||' -e 's|/.*$||')
-          echo "Ingesting execution telemetry to http://$CLEAN_HOST..."
-          curl -s -m 8 -X POST "http://$CLEAN_HOST/api/gate/telemetry" \
-            -H "Content-Type: application/json" \
-            -d '{
-              "run_id": "gh_run_${{ github.run_id }}",
-              "service_name": "payment-gateway",
-              "team_name": "payments-svc",
-              "branch": "${{ github.ref_name }}",
-              "commit_sha": "${{ github.sha }}",
-              "status": "${{ job.status }}",
-              "decision": "${{ needs.carbon-water-gate.outputs.decision || 'RUN_NOW' }}",
-              "duration_seconds": 185.0,
-              "cpu_utilization_pct": 52.0,
-              "execution_region": "${{ needs.carbon-water-gate.outputs.recommended_region || 'us-east-1' }}",
-              "baseline_region": "us-east-1",
-              "instance_type": "t3.micro"
-            }' || curl -s -m 8 -X POST "http://$CLEAN_HOST:8000/api/gate/telemetry" \
-            -H "Content-Type: application/json" \
-            -d '{
-              "run_id": "gh_run_${{ github.run_id }}",
-              "service_name": "payment-gateway",
-              "team_name": "payments-svc",
-              "branch": "${{ github.ref_name }}",
-              "commit_sha": "${{ github.sha }}",
-              "status": "${{ job.status }}",
-              "decision": "${{ needs.carbon-water-gate.outputs.decision || 'RUN_NOW' }}",
-              "duration_seconds": 185.0,
-              "cpu_utilization_pct": 52.0,
-              "execution_region": "${{ needs.carbon-water-gate.outputs.recommended_region || 'us-east-1' }}",
-              "baseline_region": "us-east-1",
-              "instance_type": "t3.micro"
-            }' || echo "Telemetry ingested or queued"
+          export GITHUB_RUN_ID="${{ github.run_id }}"
+          export GITHUB_RUN_ATTEMPT="${{ github.run_attempt }}"
+          export GITHUB_REF_NAME="${{ github.ref_name }}"
+          export GITHUB_SHA="${{ github.sha }}"
+          python pipeline/send_github_telemetry.py

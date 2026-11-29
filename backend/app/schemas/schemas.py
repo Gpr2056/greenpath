@@ -89,11 +89,17 @@ class RunTelemetryRequest(BaseModel):
     commit_sha: Optional[str] = None
     status: str = "SUCCESS"
     decision: str = "RUN_NOW"
-    duration_seconds: float
-    cpu_utilization_pct: float = 50.0
-    execution_region: str = "us-east-1"
-    baseline_region: str = "us-east-1"
-    instance_type: str = "t3.medium"
+    duration_seconds: float = Field(gt=0)
+    cpu_utilization_pct: float = Field(ge=0, le=100)
+    cpu_count: Optional[int] = Field(default=None, gt=0)
+    execution_region: str = "unknown"
+    baseline_region: str = "unknown"
+    instance_type: str = "unknown"
+    workload_type: str = "unknown"
+    measurement_source: str = "unspecified"
+    pipeline_wall_duration_seconds: Optional[float] = Field(default=None, gt=0)
+    deployment_completed: bool = False
+    container_metrics: Optional[Dict[str, Any]] = None
 
 # --- Budget & SLO Schemas ---
 class TeamBudgetOut(BaseModel):
@@ -120,5 +126,10 @@ class DoraMetricsSummary(BaseModel):
     total_carbon_saved_kg: float
     total_water_consumed_liters: float
     total_water_saved_liters: float
+    total_water_site_liters: float = 0.0
+    total_water_source_liters: float = 0.0
     avg_carbon_per_deploy_g: float
     avg_water_per_deploy_l: float
+    data_mode: str = "UNKNOWN"
+    carbon_data_status: str = "UNKNOWN"
+    water_data_status: str = "UNKNOWN"

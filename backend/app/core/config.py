@@ -21,7 +21,7 @@ class Settings(BaseSettings):
 
     HOST: str = "0.0.0.0"
     PORT: int = 8000
-    SECRET_KEY: str = "insecure-default-key-replace-in-production-0987654321"
+    SECRET_KEY: str = ""
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 1440
 
@@ -30,6 +30,7 @@ class Settings(BaseSettings):
     # Electricity Maps API
     ELECTRICITY_MAPS_API_KEY: str = ""
     ELECTRICITY_MAPS_API_URL: str = "https://api.electricitymap.org/v3"
+    TELEMETRY_INGEST_TOKEN: str = ""
     EXCLUDE_HYDRO_EVAPORATION: bool = True
 
     # Multi-Objective Scheduling Weights

@@ -73,6 +73,7 @@ class WaterCalculator:
         energy_it_kwh: float,
         region: str,
         live_ewif: Optional[float] = None,
+        ewif_source: Optional[str] = None,
         fuel_mix: Optional[Dict[str, float]] = None,
         baseline_region: Optional[str] = None,
         baseline_energy_it_kwh: Optional[float] = None
@@ -90,9 +91,9 @@ class WaterCalculator:
 
         # 3-Tier Resolution Strategy for EWIF
         data_source = "static_fallback"
-        if live_ewif is not None and live_ewif > 0:
+        if live_ewif is not None and live_ewif >= 0:
             ewif = live_ewif
-            data_source = "electricity_maps_live"
+            data_source = ewif_source or "electricity_maps_live"
         elif fuel_mix:
             ewif = self.derive_ewif_from_fuel_mix(fuel_mix)
             data_source = "fuel_mix_derived"

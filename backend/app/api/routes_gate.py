@@ -1,6 +1,8 @@
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi import Header
 from sqlalchemy.orm import Session
 from datetime import datetime, timezone
+import secrets
 import uuid
 
 from app.core.database import get_db
@@ -11,6 +13,7 @@ from app.services.carbon_calculator import carbon_calculator
 from app.services.water_calculator import water_calculator
 from app.services.electricity_maps import electricity_service
 from app.services.slo_budget_service import slo_service
+from app.core.config import settings
 
 router = APIRouter(prefix="/gate", tags=["Carbon & Water Gate"])
 
@@ -30,11 +33,21 @@ async def check_gate(req: GateCheckRequest, db: Session = Depends(get_db)):
     return GateCheckResponse(**result)
 
 @router.post("/telemetry")
-async def ingest_telemetry(req: RunTelemetryRequest, db: Session = Depends(get_db)):
+async def ingest_telemetry(
+    req: RunTelemetryRequest,
+    db: Session = Depends(get_db),
+    authorization: str = Header(default=""),
+):
     """
-    Ingests executed pipeline telemetry, calculates exact Carbon and Water footprints,
+    Ingests workload measurements, estimates Carbon and Water footprints,
     and updates team budgets.
     """
+    if settings.APP_MODE.upper() == "LIVE":
+        expected = settings.TELEMETRY_INGEST_TOKEN
+        supplied = authorization.removeprefix("Bearer ")
+        if not expected or not secrets.compare_digest(supplied, expected):
+            raise HTTPException(status_code=401, detail="Invalid telemetry ingest token")
+
     # Find or auto-register service and team
     team = db.query(Team).filter(Team.name == req.team_name).first()
     if not team:
@@ -67,6 +80,7 @@ async def ingest_telemetry(req: RunTelemetryRequest, db: Session = Depends(get_d
         carbon_intensity_gco2e_per_kwh=ci,
         region=req.execution_region,
         instance_type=req.instance_type,
+        cpu_count=req.cpu_count,
         baseline_region=req.baseline_region
     )
 
@@ -75,6 +89,7 @@ async def ingest_telemetry(req: RunTelemetryRequest, db: Session = Depends(get_d
         energy_it_kwh=carbon_res.energy_it_kwh,
         region=req.execution_region,
         live_ewif=ewif,
+        ewif_source=intensity.get("water_data_source", "static_fallback"),
         baseline_region=req.baseline_region
     )
 
@@ -116,11 +131,22 @@ async def ingest_telemetry(req: RunTelemetryRequest, db: Session = Depends(get_d
         water_scarcity_impact_liters=water_res.water_scarcity_impact_liters,
         wue_source_l_per_kwh=water_res.wue_source_l_per_kwh,
         carbon_metrics={
+            "workload_type": req.workload_type,
+            "measurement_source": req.measurement_source,
+            "cpu_count": req.cpu_count,
+            "measurement_status": "MEASURED_INPUTS" if req.measurement_source != "unspecified" else "FALLBACK_INPUTS",
+            "pipeline_wall_duration_seconds": req.pipeline_wall_duration_seconds,
+            "deployment_completed": req.deployment_completed,
+            "container_metrics": req.container_metrics or {},
             "duration_s": carbon_res.duration_seconds,
             "energy_it_kwh": carbon_res.energy_it_kwh,
             "energy_total_kwh": carbon_res.energy_total_kwh,
             "carbon_consumed_gco2e": carbon_res.carbon_consumed_gco2e,
-            "carbon_saved_gco2e": carbon_res.carbon_saved_gco2e
+            "carbon_saved_gco2e": carbon_res.carbon_saved_gco2e,
+            "carbon_status": "ESTIMATED",
+            "estimation_method": "linear_instance_power_profile",
+            "carbon_intensity_source": intensity.get("carbon_data_source", "unknown"),
+            "intensity_data_status": intensity.get("data_status", "UNKNOWN")
         },
         water_metrics={
             "wue_site_l_per_kwh": water_res.wue_site_l_per_kwh,
@@ -132,7 +158,9 @@ async def ingest_telemetry(req: RunTelemetryRequest, db: Session = Depends(get_d
             "baseline_water_total_liters": water_res.baseline_water_total_liters,
             "water_saved_liters": water_res.water_saved_liters,
             "water_savings_pct": water_res.water_savings_pct,
-            "data_source": water_res.data_source
+            "data_source": water_res.data_source,
+            "status": "ESTIMATED",
+            "site_wue_source": "regional_coefficient"
         },
         completed_at=datetime.now(timezone.utc)
     )

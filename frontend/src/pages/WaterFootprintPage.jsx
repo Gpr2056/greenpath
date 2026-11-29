@@ -2,6 +2,8 @@ import React from 'react';
 import { Droplets, Info, Globe, ShieldCheck } from 'lucide-react';
 
 export default function WaterFootprintPage({ dora }) {
+  const siteWater = dora?.total_water_site_liters ?? 0;
+  const sourceWater = dora?.total_water_source_liters ?? 0;
   const regions = [
     { name: 'eu-north-1', zone: 'SE-SE3', pue: 1.10, wue_site: 0.05, ewif: 0.08, wue_source: 0.138, cooling: 'Free air nordic' },
     { name: 'eu-central-1', zone: 'DE', pue: 1.135, wue_site: 0.18, ewif: 0.92, wue_source: 1.224, cooling: 'Air-cooled chiller' },
@@ -21,6 +23,7 @@ export default function WaterFootprintPage({ dora }) {
           <p className="text-xs text-slate-400 mt-1">
             Tracking Scope 1 (Direct cooling) & Scope 2 (Indirect electricity generation water) per ISO/IEC 30134-9.
           </p>
+          <p className="text-[11px] text-slate-500 mt-1">Consumption values are estimates from workload energy and regional coefficients; source status: {dora?.water_data_status || 'NO_DATA'}.</p>
         </div>
         <div className="px-3 py-1 rounded-full bg-sky-500/10 border border-sky-500/20 text-xs font-mono text-sky-400">
           WUE_source = WUE_site + (EWIF × PUE)
@@ -32,7 +35,7 @@ export default function WaterFootprintPage({ dora }) {
         <div className="p-5 rounded-2xl bg-surface border border-border">
           <span className="text-xs font-semibold text-slate-400 uppercase">Scope 1 Direct Cooling</span>
           <div className="mt-2 text-2xl font-bold text-white font-mono">
-            {((dora?.total_water_consumed_liters || 14.8) * 0.32).toFixed(2)} L
+            {siteWater.toFixed(2)} L
           </div>
           <p className="mt-1 text-xs text-slate-400">On-site cooling towers and evaporative pads</p>
           <div className="mt-3 text-[11px] font-mono text-sky-400">W_site = E_IT × WUE_site</div>
@@ -41,7 +44,7 @@ export default function WaterFootprintPage({ dora }) {
         <div className="p-5 rounded-2xl bg-surface border border-border">
           <span className="text-xs font-semibold text-slate-400 uppercase">Scope 2 Grid Generation</span>
           <div className="mt-2 text-2xl font-bold text-white font-mono">
-            {((dora?.total_water_consumed_liters || 14.8) * 0.68).toFixed(2)} L
+            {sourceWater.toFixed(2)} L
           </div>
           <p className="mt-1 text-xs text-slate-400">Water evaporated to generate regional electricity</p>
           <div className="mt-3 text-[11px] font-mono text-sky-400">W_source = (E_IT × PUE) × EWIF</div>
@@ -50,18 +53,18 @@ export default function WaterFootprintPage({ dora }) {
         <div className="p-5 rounded-2xl bg-gradient-to-br from-surface to-sky-950/20 border border-sky-500/30">
           <span className="text-xs font-semibold text-sky-400 uppercase">Total Water Conserved</span>
           <div className="mt-2 text-2xl font-bold text-sky-300 font-mono">
-            +{dora?.total_water_saved_liters || 22.4} Liters
+            +{dora?.total_water_saved_liters ?? 0} Liters
           </div>
           <p className="mt-1 text-xs text-slate-400">Saved by spatial routing and temporal delay</p>
-          <div className="mt-3 text-[11px] font-semibold text-emerald-400">96% savings when shifting to Nordic</div>
+          <div className="mt-3 text-[11px] text-slate-400">Savings compare recorded workload estimates against configured baselines.</div>
         </div>
       </div>
 
       {/* Cloud Region Water Efficiency Comparison Table */}
       <div className="p-6 rounded-2xl bg-surface border border-border">
-        <h3 className="text-base font-bold text-white mb-2">Regional Water Intensity Benchmarks (Li et al. 2025)</h3>
+        <h3 className="text-base font-bold text-white mb-2">Static Regional Water Coefficients</h3>
         <p className="text-xs text-slate-400 mb-4">
-          How different AWS regions compare in terms of water usage effectiveness
+          Reference estimates; live grid water intensity is identified separately in workload telemetry.
         </p>
 
         <div className="overflow-x-auto">

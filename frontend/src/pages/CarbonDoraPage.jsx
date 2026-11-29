@@ -30,8 +30,8 @@ export default function CarbonDoraPage({ dora }) {
                 </div>
               </div>
               <div className="text-right font-mono">
-                <span className="text-base font-bold text-purple-400">{dora?.deployment_frequency_per_day || 8.4} /day</span>
-                <div className="text-[10px] text-emerald-400 font-semibold">Elite Tier</div>
+                <span className="text-base font-bold text-purple-400">{dora?.deployment_frequency_per_day ?? 0} /day</span>
+                <div className="text-[10px] text-slate-400">Recorded deployments</div>
               </div>
             </div>
 
@@ -44,8 +44,8 @@ export default function CarbonDoraPage({ dora }) {
                 </div>
               </div>
               <div className="text-right font-mono">
-                <span className="text-base font-bold text-amber-400">{dora?.lead_time_for_changes_hours || 0.38} hrs</span>
-                <div className="text-[10px] text-slate-400">Including deferral</div>
+                <span className="text-base font-bold text-amber-400">{dora?.lead_time_for_changes_hours ?? 0} hrs</span>
+                <div className="text-[10px] text-slate-400">Not yet measured</div>
               </div>
             </div>
 
@@ -58,8 +58,8 @@ export default function CarbonDoraPage({ dora }) {
                 </div>
               </div>
               <div className="text-right font-mono">
-                <span className="text-base font-bold text-emerald-400">{dora?.change_failure_rate_pct || 2.1}%</span>
-                <div className="text-[10px] text-emerald-400 font-semibold">High Quality</div>
+                <span className="text-base font-bold text-emerald-400">{dora?.change_failure_rate_pct ?? 0}%</span>
+                <div className="text-[10px] text-slate-400">From recorded deployments</div>
               </div>
             </div>
 
@@ -72,8 +72,8 @@ export default function CarbonDoraPage({ dora }) {
                 </div>
               </div>
               <div className="text-right font-mono">
-                <span className="text-base font-bold text-sky-400">{dora?.mean_time_to_recovery_hours || 0.45} hrs</span>
-                <div className="text-[10px] text-slate-400">Automated rollback</div>
+                <span className="text-base font-bold text-sky-400">{dora?.mean_time_to_recovery_hours ?? 0} hrs</span>
+                <div className="text-[10px] text-slate-400">Not yet measured</div>
               </div>
             </div>
           </div>
@@ -96,8 +96,8 @@ export default function CarbonDoraPage({ dora }) {
                 </div>
               </div>
               <div className="text-right font-mono">
-                <span className="text-base font-bold text-emerald-400">{dora?.avg_carbon_per_deploy_g || 41.7} g</span>
-                <div className="text-[10px] text-slate-400">Linear Power Model</div>
+                <span className="text-base font-bold text-emerald-400">{dora?.avg_carbon_per_deploy_g ?? 0} g</span>
+                <div className="text-[10px] text-slate-400">Estimated from measured CPU/runtime</div>
               </div>
             </div>
 
@@ -110,8 +110,8 @@ export default function CarbonDoraPage({ dora }) {
                 </div>
               </div>
               <div className="text-right font-mono">
-                <span className="text-base font-bold text-teal-300">+{dora?.total_carbon_saved_kg || 0.89} kg</span>
-                <div className="text-[10px] text-teal-400 font-semibold">+34% Efficiency</div>
+                <span className="text-base font-bold text-teal-300">+{dora?.total_carbon_saved_kg ?? 0} kg</span>
+                <div className="text-[10px] text-teal-400">{dora?.carbon_data_status || 'NO_DATA'}</div>
               </div>
             </div>
 
@@ -124,8 +124,8 @@ export default function CarbonDoraPage({ dora }) {
                 </div>
               </div>
               <div className="text-right font-mono">
-                <span className="text-base font-bold text-sky-400">{dora?.avg_water_per_deploy_l || 0.435} L</span>
-                <div className="text-[10px] text-slate-400">ISO 30134-9 Aligned</div>
+                <span className="text-base font-bold text-sky-400">{dora?.avg_water_per_deploy_l ?? 0} L</span>
+                <div className="text-[10px] text-slate-400">Estimated from energy and WUE</div>
               </div>
             </div>
 
@@ -138,8 +138,8 @@ export default function CarbonDoraPage({ dora }) {
                 </div>
               </div>
               <div className="text-right font-mono">
-                <span className="text-base font-bold text-sky-300">+{dora?.total_water_saved_liters || 22.4} L</span>
-                <div className="text-[10px] text-sky-400 font-semibold">+58% Conserved</div>
+                <span className="text-base font-bold text-sky-300">+{dora?.total_water_saved_liters ?? 0} L</span>
+                <div className="text-[10px] text-sky-400">{dora?.water_data_status || 'NO_DATA'}</div>
               </div>
             </div>
           </div>

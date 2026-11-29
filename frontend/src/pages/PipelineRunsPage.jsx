@@ -21,7 +21,7 @@ export default function PipelineRunsPage({ runs }) {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h2 className="text-xl font-bold text-white tracking-tight">Pipeline Executions</h2>
-          <p className="text-xs text-slate-400 mt-1">Audit log of all CI/CD runs with measured carbon & water</p>
+          <p className="text-xs text-slate-400 mt-1">GitHub Actions and EC2 workload samples. CPU/runtime are measured; carbon and water are estimates.</p>
         </div>
 
         <div className="flex items-center gap-3">
@@ -71,7 +71,15 @@ export default function PipelineRunsPage({ runs }) {
           <tbody className="divide-y divide-border/60">
             {filtered.map((r) => (
               <tr key={r.id || r.run_id} className="hover:bg-surface-hover/50 transition-colors">
-                <td className="py-3.5 font-mono font-bold text-slate-200">{r.run_id}</td>
+                <td className="py-3.5 font-mono font-bold text-slate-200">
+                  {r.run_id}
+                  <div className="mt-1 text-[9px] uppercase tracking-wide text-slate-400">{r.workload_type} · {r.measurement_status}</div>
+                  {Object.entries(r.container_metrics?.containers || {}).map(([name, metrics]) => (
+                    <div key={name} className="mt-1 text-[9px] normal-case text-slate-500">
+                      {name}: CPU {metrics.cpu_percent_snapshot}% · uptime {metrics.runtime_seconds ?? 'unknown'}s
+                    </div>
+                  ))}
+                </td>
                 <td className="py-3.5">
                   <div className="font-semibold text-slate-300">{r.team_name}</div>
                   <div className="text-[10px] text-slate-500 font-mono">{r.branch} @ {r.commit_sha}</div>
@@ -88,21 +96,27 @@ export default function PipelineRunsPage({ runs }) {
                   )}
                 </td>
                 <td className="py-3.5 font-mono text-slate-300">{r.execution_region}</td>
-                <td className="py-3.5 font-mono text-slate-300">{r.duration_seconds}s</td>
+                <td className="py-3.5 font-mono text-slate-300">
+                  {r.duration_seconds}s
+                  {r.pipeline_wall_duration_seconds ? <div className="text-[10px] text-slate-500">Pipeline wall {r.pipeline_wall_duration_seconds}s</div> : null}
+                  <div className="text-[10px] text-slate-500">CPU {r.cpu_utilization_pct}%{r.cpu_count ? ` / ${r.cpu_count} cores` : ''} · {r.measurement_source}</div>
+                </td>
                 <td className="py-3.5 font-mono">
-                  <div className="text-slate-200">{r.carbon_consumed_gco2e} gCO2e</div>
+                  <div className="text-slate-200">~{r.carbon_consumed_gco2e} gCO2e</div>
+                  <div className="text-[10px] text-slate-500">{r.carbon_status} · intensity {r.carbon_intensity_source}</div>
                   {r.carbon_saved_gco2e > 0 && (
                     <div className="text-[10px] text-emerald-400">Saved {r.carbon_saved_gco2e}g ({r.carbon_savings_pct}%)</div>
                   )}
                 </td>
                 <td className="py-3.5 font-mono">
-                  <div className="text-sky-300">{r.water_total_liters} L</div>
+                  <div className="text-sky-300">~{r.water_total_liters} L</div>
+                  <div className="text-[10px] text-slate-500">{r.water_status} · {r.water_data_source}</div>
                   {r.water_saved_liters > 0 && (
                     <div className="text-[10px] text-sky-400">Saved {r.water_saved_liters}L ({r.water_savings_pct}%)</div>
                   )}
                 </td>
-                <td className="py-3.5 text-right font-bold text-emerald-400">
-                  <span className="bg-emerald-500/10 px-2 py-0.5 rounded text-[10px]">{r.status}</span>
+                <td className={`py-3.5 text-right font-bold ${r.status === 'FAILED' || r.status === 'CANCELLED' ? 'text-rose-400' : 'text-emerald-400'}`}>
+                  <span className={`px-2 py-0.5 rounded text-[10px] ${r.status === 'FAILED' || r.status === 'CANCELLED' ? 'bg-rose-500/10' : 'bg-emerald-500/10'}`}>{r.status}</span>
                 </td>
               </tr>
             ))}

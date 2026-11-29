@@ -1,10 +1,11 @@
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
-from sqlalchemy import func
+from datetime import datetime, timedelta, timezone
 from app.core.database import get_db
 from app.models.models import PipelineRun
 from app.schemas.schemas import DoraMetricsSummary
 from app.services.electricity_maps import electricity_service
+from app.core.config import settings
 
 router = APIRouter(prefix="/metrics", tags=["Metrics & Observability"])
 
@@ -15,48 +16,80 @@ def get_dora_carbon_water_summary(db: Session = Depends(get_db)):
     and Green Sustainability Metrics (Carbon + Water).
     """
     runs = db.query(PipelineRun).all()
-    total_deploys = len(runs)
-
-    if total_deploys == 0:
-        return DoraMetricsSummary(
-            deployment_frequency_per_day=0.0,
-            lead_time_for_changes_hours=0.0,
-            change_failure_rate_pct=0.0,
-            mean_time_to_recovery_hours=0.0,
-            total_deploys=0,
-            total_carbon_consumed_kg=0.0,
-            total_carbon_saved_kg=0.0,
-            total_water_consumed_liters=0.0,
-            total_water_saved_liters=0.0,
-            avg_carbon_per_deploy_g=0.0,
-            avg_water_per_deploy_l=0.0
-        )
+    if settings.APP_MODE.upper() == "LIVE":
+        runs = [r for r in runs if not r.run_id.startswith("run_hist_")]
 
     # Aggregations
     total_carbon_g = sum(r.carbon_consumed_gco2e for r in runs)
     total_carbon_saved_g = sum(r.carbon_saved_gco2e for r in runs)
     total_water_l = sum(r.water_total_liters for r in runs)
     total_water_saved_l = sum(r.water_saved_liters for r in runs)
-    total_duration_s = sum(r.duration_seconds for r in runs)
-    failed_runs = sum(1 for r in runs if r.status == "FAILED")
+    total_water_site_l = sum(r.water_site_liters for r in runs)
+    total_water_source_l = sum(r.water_source_liters for r in runs)
+    # Count only measured production deploys. EC2 sampling windows and PR checks
+    # contribute sustainability totals but are not deployments.
+    deploys = [
+        r for r in runs
+        if (r.carbon_metrics or {}).get("workload_type") == "github_actions"
+        and (r.carbon_metrics or {}).get("deployment_completed") is True
+    ]
+    total_deploys = len(deploys)
+    failed_runs = sum(1 for r in deploys if r.status == "FAILED")
+    cfr = (failed_runs / total_deploys) * 100.0 if total_deploys else 0.0
+    window_start = datetime.now(timezone.utc) - timedelta(days=30)
+    recent_deploys = [r for r in deploys if r.created_at and r.created_at.replace(tzinfo=timezone.utc) >= window_start]
+    deploy_frequency = len(recent_deploys) / 30.0
 
-    # DORA metrics calculations
-    # Lead time approximated from pipeline duration + deferral delay
-    avg_duration_h = (total_duration_s / total_deploys) / 3600.0
-    cfr = (failed_runs / total_deploys) * 100.0
+    # The project does not yet collect change-created timestamps or incident
+    # recovery events, so these DORA values remain unavailable rather than
+    # displaying fabricated defaults.
+    avg_carbon_per_deploy = (
+        sum(r.carbon_consumed_gco2e for r in deploys) / total_deploys
+        if total_deploys else 0.0
+    )
+    avg_water_per_deploy = (
+        sum(r.water_total_liters for r in deploys) / total_deploys
+        if total_deploys else 0.0
+    )
+    carbon_sources = {(r.carbon_metrics or {}).get("carbon_intensity_source") for r in runs}
+    water_sources = {(r.water_metrics or {}).get("data_source") for r in runs}
+    if not runs:
+        carbon_status = water_status = "NO_DATA"
+    elif settings.APP_MODE.upper() == "DEMO":
+        carbon_status = water_status = "DEMO_DATA"
+    else:
+        carbon_status = (
+            "FALLBACK_ESTIMATE"
+            if carbon_sources & {"synthetic_demo", "static_fallback"}
+            else "ESTIMATED_LIVE_INTENSITY"
+            if carbon_sources == {"electricity_maps_live"}
+            else "UNKNOWN_SOURCE_ESTIMATE"
+        )
+        water_status = (
+            "FALLBACK_ESTIMATE"
+            if water_sources & {"synthetic_demo", "static_fallback"}
+            else "ESTIMATED_LIVE_INTENSITY"
+            if water_sources == {"electricity_maps_live"}
+            else "UNKNOWN_SOURCE_ESTIMATE"
+        )
 
     return DoraMetricsSummary(
-        deployment_frequency_per_day=round(min(24.0, max(1.0, total_deploys / 3.0)), 1),
-        lead_time_for_changes_hours=round(max(0.05, avg_duration_h), 2),
+        deployment_frequency_per_day=round(deploy_frequency, 2),
+        lead_time_for_changes_hours=0.0,
         change_failure_rate_pct=round(cfr, 1),
-        mean_time_to_recovery_hours=0.45,
+        mean_time_to_recovery_hours=0.0,
         total_deploys=total_deploys,
         total_carbon_consumed_kg=round(total_carbon_g / 1000.0, 3),
         total_carbon_saved_kg=round(total_carbon_saved_g / 1000.0, 3),
         total_water_consumed_liters=round(total_water_l, 2),
         total_water_saved_liters=round(total_water_saved_l, 2),
-        avg_carbon_per_deploy_g=round(total_carbon_g / total_deploys, 2),
-        avg_water_per_deploy_l=round(total_water_l / total_deploys, 3)
+        total_water_site_liters=round(total_water_site_l, 2),
+        total_water_source_liters=round(total_water_source_l, 2),
+        avg_carbon_per_deploy_g=round(avg_carbon_per_deploy, 2),
+        avg_water_per_deploy_l=round(avg_water_per_deploy, 3),
+        data_mode=settings.APP_MODE.upper(),
+        carbon_data_status=carbon_status,
+        water_data_status=water_status
     )
 
 @router.get("/intensity-forecasts")

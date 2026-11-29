@@ -71,7 +71,7 @@ export default function ServiceCatalogPage({ services }) {
                   </div>
                   <div className="flex justify-between">
                     <span>Water Cap:</span>
-                    <span className="text-sky-400 font-mono">{s.water_cap_liters || 30.0} Liters</span>
+                    <span className="text-sky-400 font-mono">{s.water_cap_liters ?? 'Not set'}{s.water_cap_liters != null ? ' Liters' : ''}</span>
                   </div>
                   <div className="flex justify-between">
                     <span>Preferred Region:</span>

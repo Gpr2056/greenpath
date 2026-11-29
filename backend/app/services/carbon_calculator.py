@@ -15,6 +15,8 @@ INSTANCE_POWER_PROFILES = {
     "t3.medium": {"idle_w": 5.0, "max_w": 25.0, "vcpus": 2, "arch": "x86_64"},
     "t4g.micro": {"idle_w": 1.2, "max_w": 5.5, "vcpus": 2, "arch": "arm64"},   # Graviton 2
     "t4g.medium": {"idle_w": 2.4, "max_w": 13.0, "vcpus": 2, "arch": "arm64"},
+    # Approximate runner profile. GitHub-hosted hardware can vary by image and time.
+    "github-hosted-ubuntu": {"idle_w": 5.0, "max_w": 25.0, "vcpus": 2, "arch": "x86_64"},
     "default": {"idle_w": 5.0, "max_w": 25.0, "vcpus": 2, "arch": "x86_64"}
 }
 
@@ -45,7 +47,8 @@ class CarbonCalculator:
         self,
         duration_seconds: float,
         cpu_utilization_pct: float,
-        instance_type: str = "t3.medium"
+        instance_type: str = "t3.medium",
+        cpu_count: Optional[int] = None
     ) -> float:
         """
         Linear power model:
@@ -53,8 +56,9 @@ class CarbonCalculator:
         Energy (kWh) = P(u) * (duration_seconds / 3600) / 1000
         """
         profile = INSTANCE_POWER_PROFILES.get(instance_type, INSTANCE_POWER_PROFILES["default"])
-        p_idle = profile["idle_w"]
-        p_max = profile["max_w"]
+        power_scale = (cpu_count / profile["vcpus"]) if cpu_count and cpu_count > 0 else 1.0
+        p_idle = profile["idle_w"] * power_scale
+        p_max = profile["max_w"] * power_scale
 
         # Clamp CPU utilization to 0-100
         u = max(0.0, min(100.0, float(cpu_utilization_pct)))
@@ -71,10 +75,11 @@ class CarbonCalculator:
         carbon_intensity_gco2e_per_kwh: float,
         region: str,
         instance_type: str = "t3.medium",
+        cpu_count: Optional[int] = None,
         baseline_carbon_intensity: Optional[float] = None,
         baseline_region: Optional[str] = None
     ) -> CarbonCalculationResult:
-        energy_it_kwh = self.calculate_energy_kwh(duration_seconds, cpu_utilization_pct, instance_type)
+        energy_it_kwh = self.calculate_energy_kwh(duration_seconds, cpu_utilization_pct, instance_type, cpu_count)
         pue = self.get_pue(region)
         energy_total_kwh = energy_it_kwh * pue
 

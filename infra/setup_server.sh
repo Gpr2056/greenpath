@@ -9,13 +9,29 @@ set -euo pipefail
 
 # The GitHub Actions deploy job sends this value through SSH stdin so it never
 # needs to appear in the repository, SSH command line, or workflow logs.
-if [[ "${1:-}" == "--read-api-key-stdin" ]]; then
+if [[ "${1:-}" == "--read-deploy-secrets-stdin" ]]; then
     if ! IFS= read -r ELECTRICITY_MAPS_API_KEY; then
         echo "ERROR: Expected Electricity Maps API key on stdin." >&2
         exit 1
     fi
+    if ! IFS= read -r TELEMETRY_INGEST_TOKEN; then
+        echo "ERROR: Expected telemetry ingest token on stdin." >&2
+        exit 1
+    fi
+    if ! IFS= read -r SECRET_KEY; then
+        echo "ERROR: Expected JWT signing key on stdin." >&2
+        exit 1
+    fi
     if [[ -z "$ELECTRICITY_MAPS_API_KEY" ]]; then
         echo "ERROR: Electricity Maps API key is empty." >&2
+        exit 1
+    fi
+    if [[ -z "$TELEMETRY_INGEST_TOKEN" ]]; then
+        echo "ERROR: Telemetry ingest token is empty." >&2
+        exit 1
+    fi
+    if [[ -z "$SECRET_KEY" ]]; then
+        echo "ERROR: JWT signing key is empty." >&2
         exit 1
     fi
 fi
@@ -100,7 +116,7 @@ if [[ -n "${ELECTRICITY_MAPS_API_KEY:-}" ]]; then
     umask 077
     secret_file=$(mktemp)
     trap 'rm -f "$secret_file"' EXIT
-    printf '%s\n' "$ELECTRICITY_MAPS_API_KEY" > "$secret_file"
+    printf '%s\n%s\n%s\n' "$ELECTRICITY_MAPS_API_KEY" "$TELEMETRY_INGEST_TOKEN" "$SECRET_KEY" > "$secret_file"
     python3 - "$secret_file" "$HOME/greenpath/.env" <<'PY'
 import json
 import pathlib
@@ -108,24 +124,56 @@ import sys
 
 secret_path = pathlib.Path(sys.argv[1])
 env_path = pathlib.Path(sys.argv[2])
-api_key = secret_path.read_text(encoding="utf-8").rstrip("\r\n")
+secret_values = secret_path.read_text(encoding="utf-8").splitlines()
+if len(secret_values) != 3:
+    raise SystemExit("Expected Electricity Maps API key, telemetry token, and JWT signing key.")
+api_key, telemetry_token, jwt_signing_key = secret_values
 lines = env_path.read_text(encoding="utf-8").splitlines() if env_path.exists() else []
-entry = f"ELECTRICITY_MAPS_API_KEY={json.dumps(api_key)}"
-for index, line in enumerate(lines):
-    if line.startswith("ELECTRICITY_MAPS_API_KEY="):
-        lines[index] = entry
-        break
-else:
-    lines.append(entry)
+for key, value in {
+    "ELECTRICITY_MAPS_API_KEY": api_key,
+    "TELEMETRY_INGEST_TOKEN": telemetry_token,
+    "SECRET_KEY": jwt_signing_key,
+}.items():
+    entry = f"{key}={json.dumps(value)}"
+    for index, line in enumerate(lines):
+        if line.startswith(f"{key}="):
+            lines[index] = entry
+            break
+    else:
+        lines.append(entry)
 env_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 env_path.chmod(0o600)
 PY
     unset ELECTRICITY_MAPS_API_KEY
+    unset TELEMETRY_INGEST_TOKEN
+    unset SECRET_KEY
 fi
 
 # Start Docker Compose
 sudo docker compose down || docker compose down || true
 sudo docker compose up -d --build || docker compose up -d --build
+
+# Collect one-minute EC2 host CPU samples and per-container CPU/runtime snapshots.
+echo "Installing GreenPath EC2 telemetry collector..."
+sudo tee /etc/systemd/system/greenpath-telemetry.service > /dev/null <<EOF
+[Unit]
+Description=GreenPath EC2 workload telemetry collector
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=simple
+User=$CURRENT_USER
+WorkingDirectory=$HOME/greenpath
+ExecStart=/usr/bin/python3 $HOME/greenpath/infra/ec2_telemetry_collector.py
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target
+EOF
+sudo systemctl daemon-reload
+sudo systemctl enable --now greenpath-telemetry.service
 
 echo "=================================================="
 echo "✅ GreenPath Server Bootstrap Complete!"

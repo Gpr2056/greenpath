@@ -3,7 +3,12 @@ import MetricCard from '../components/MetricCard';
 import { Rocket, Leaf, Droplets, Clock, ArrowUpRight, CheckCircle2, PauseCircle } from 'lucide-react';
 
 export default function DashboardOverview({ dora, runs, budgets, forecasts, activeRegion }) {
-  const curveData = forecasts?.curve || [];
+  const regionForecast = forecasts?.[activeRegion] || [];
+  const maxCarbon = Math.max(1, ...regionForecast.map((slot) => slot.carbon_intensity_gco2e_per_kwh || 0));
+  const forecastSources = [...new Set(regionForecast.flatMap((slot) => [
+    `carbon:${slot.carbon_data_source || slot.mode || 'unknown'}`,
+    `water:${slot.water_data_source || 'unknown'}`,
+  ]))];
 
   return (
     <div className="space-y-6">
@@ -11,35 +16,31 @@ export default function DashboardOverview({ dora, runs, budgets, forecasts, acti
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <MetricCard
           title="Deployment Frequency"
-          value={`${dora?.deployment_frequency_per_day || 8.4} /day`}
+          value={`${dora?.deployment_frequency_per_day ?? 0} /day`}
           subtitle="DORA Delivery Performance"
           icon={Rocket}
           color="purple"
-          badge="Elite"
         />
         <MetricCard
           title="Carbon Saved"
-          value={`${dora?.total_carbon_saved_kg || 0.89} kg`}
-          subtitle="Deferred to low-carbon grid windows"
+          value={`${dora?.total_carbon_saved_kg ?? 0} kg`}
+          subtitle={`Modeled estimate · ${dora?.carbon_data_status || 'NO_DATA'}`}
           icon={Leaf}
           color="emerald"
-          badge="+34.2%"
         />
         <MetricCard
           title="Water Conserved"
-          value={`${dora?.total_water_saved_liters || 22.4} L`}
-          subtitle="Scope 1 cooling + Scope 2 grid power"
+          value={`${dora?.total_water_saved_liters ?? 0} L`}
+          subtitle={`Modeled estimate · ${dora?.water_data_status || 'NO_DATA'}`}
           icon={Droplets}
           color="sky"
-          badge="+58.6%"
         />
         <MetricCard
           title="Lead Time for Changes"
-          value={`${dora?.lead_time_for_changes_hours || 0.38} hrs`}
-          subtitle="Median duration including gate check"
+          value={`${dora?.lead_time_for_changes_hours ?? 0} hrs`}
+          subtitle="Not measured yet"
           icon={Clock}
           color="amber"
-          badge="Fast"
         />
       </div>
 
@@ -49,76 +50,28 @@ export default function DashboardOverview({ dora, runs, budgets, forecasts, acti
           <div>
             <h3 className="text-base font-bold text-white flex items-center gap-2">
               <Leaf className="w-4 h-4 text-emerald-400" />
-              Diurnal Grid Carbon & Water Intensity (24h Forecast)
+              {activeRegion} Grid Carbon & Water Intensity (24h Forecast)
             </h3>
             <p className="text-xs text-slate-400 mt-0.5">
-              GreenPath schedules heavy stages during troughs (midday solar & off-peak) to minimize gCO₂e & Liters
+              Electricity Maps data when available; clearly marked static or synthetic fallback otherwise.
             </p>
           </div>
-          <div className="flex items-center gap-4 text-xs font-medium">
-            <span className="flex items-center gap-1.5 text-rose-400">
-              <span className="w-2.5 h-2.5 rounded-full bg-rose-400"></span> us-east-1 (Coal/Gas)
-            </span>
-            <span className="flex items-center gap-1.5 text-emerald-400">
-              <span className="w-2.5 h-2.5 rounded-full bg-emerald-400"></span> eu-north-1 (Hydro/Wind)
-            </span>
-            <span className="flex items-center gap-1.5 text-sky-400">
-              <span className="w-2.5 h-2.5 rounded-full bg-sky-400"></span> Water WUE (L/kWh)
-            </span>
-          </div>
+          <div className="text-xs font-mono text-slate-400">Source: {forecastSources.join(', ') || 'NO_DATA'}</div>
         </div>
 
-        {/* SVG Area Visualization */}
-        <div className="h-48 w-full">
-          <svg className="w-full h-full overflow-visible" viewBox="0 0 800 160" preserveAspectRatio="none">
-            <defs>
-              <linearGradient id="eastGrad" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#f43f5e" stopOpacity="0.25" />
-                <stop offset="100%" stopColor="#f43f5e" stopOpacity="0.0" />
-              </linearGradient>
-              <linearGradient id="euGrad" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#10b981" stopOpacity="0.3" />
-                <stop offset="100%" stopColor="#10b981" stopOpacity="0.0" />
-              </linearGradient>
-            </defs>
-
-            {/* Grid horizontal guideline */}
-            <line x1="0" y1="40" x2="800" y2="40" stroke="#1E293B" strokeDasharray="4 4" />
-            <line x1="0" y1="80" x2="800" y2="80" stroke="#1E293B" strokeDasharray="4 4" />
-            <line x1="0" y1="120" x2="800" y2="120" stroke="#1E293B" strokeDasharray="4 4" />
-
-            {/* us-east-1 path */}
-            <path
-              d="M 0 50 Q 200 120 400 60 T 800 50 L 800 160 L 0 160 Z"
-              fill="url(#eastGrad)"
-            />
-            <path
-              d="M 0 50 Q 200 120 400 60 T 800 50"
-              fill="none"
-              stroke="#f43f5e"
-              strokeWidth="2.5"
-            />
-
-            {/* eu-north-1 clean baseline path */}
-            <path
-              d="M 0 135 Q 200 145 400 138 T 800 135 L 800 160 L 0 160 Z"
-              fill="url(#euGrad)"
-            />
-            <path
-              d="M 0 135 Q 200 145 400 138 T 800 135"
-              fill="none"
-              stroke="#10b981"
-              strokeWidth="2.5"
-            />
-          </svg>
-          <div className="flex justify-between text-[11px] font-mono text-slate-400 mt-2">
-            <span>00:00</span>
-            <span>04:00</span>
-            <span>08:00</span>
-            <span>12:00 (Solar Peak / Optimal)</span>
-            <span>16:00</span>
-            <span>20:00 (Evening Peak)</span>
-            <span>23:59</span>
+        <div className="h-48 w-full flex items-end gap-1 border-b border-border pb-7 relative">
+          {regionForecast.length ? regionForecast.map((slot, index) => {
+            const source = slot.carbon_data_source || slot.mode || 'unknown';
+            const barColor = source === 'electricity_maps_live' ? 'bg-emerald-400' : source === 'synthetic_demo' ? 'bg-amber-400' : 'bg-slate-500';
+            const height = Math.max(3, ((slot.carbon_intensity_gco2e_per_kwh || 0) / maxCarbon) * 140);
+            return (
+              <div key={`${slot.timestamp}-${index}`} className="flex-1 h-full flex items-end group" title={`${slot.timestamp}: ${slot.carbon_intensity_gco2e_per_kwh} gCO₂e/kWh · WUE ${slot.wue_source_l_per_kwh} L/kWh · ${source}`}>
+                <div className={`w-full rounded-t ${barColor}`} style={{ height: `${height}px` }} />
+              </div>
+            );
+          }) : <div className="absolute inset-0 flex items-center justify-center text-sm text-slate-500">Intensity data unavailable</div>}
+          <div className="absolute bottom-1 left-0 right-0 flex justify-between text-[10px] font-mono text-slate-500">
+            <span>Now</span><span>+6h</span><span>+12h</span><span>+18h</span><span>+24h</span>
           </div>
         </div>
       </div>
@@ -130,10 +83,10 @@ export default function DashboardOverview({ dora, runs, budgets, forecasts, acti
           <div className="flex items-center justify-between mb-4">
             <div>
               <h3 className="text-base font-bold text-white">Recent Pipeline Executions</h3>
-              <p className="text-xs text-slate-400">Real executed builds governed by Carbon & Water gate</p>
+              <p className="text-xs text-slate-400">GitHub Actions and EC2 samples; footprints are modeled estimates</p>
             </div>
             <span className="text-xs font-mono text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20">
-              Live Closed-Loop
+              {dora?.data_mode === 'LIVE' ? `App LIVE · C ${dora?.carbon_data_status} · W ${dora?.water_data_status}` : `${dora?.data_mode || 'NO DATA'} · fallback/demo may apply`}
             </span>
           </div>
 

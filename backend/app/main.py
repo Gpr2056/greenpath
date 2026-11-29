@@ -14,6 +14,10 @@ def seed_initial_demo_data():
     """Seeds rich initial services, teams, budgets, and runs so the platform has real data on launch."""
     db = SessionLocal()
     try:
+        if settings.APP_MODE.upper() == "LIVE":
+            print("✓ LIVE MODE: Demo seeding disabled; awaiting real teams, services, and telemetry.")
+            return
+
         if db.query(Team).count() == 0:
             print("🌱 Seeding GreenPath demo data...")
 
@@ -49,12 +53,11 @@ def seed_initial_demo_data():
             db.add_all([admin_user, dev_user])
 
             # 3. Budgets (Carbon + Water)
-            is_live = (settings.APP_MODE.upper() == "LIVE")
             for t_name, team in teams.items():
                 c_alloc = 80000.0 if t_name == "analytics-ml" else 40000.0
-                c_cons = 0.0 if is_live else random.uniform(8000.0, 22000.0)
+                c_cons = random.uniform(8000.0, 22000.0)
                 w_alloc = 1500.0 if t_name == "analytics-ml" else 800.0
-                w_cons = 0.0 if is_live else random.uniform(150.0, 480.0)
+                w_cons = random.uniform(150.0, 480.0)
 
                 db.add(CarbonBudget(
                     team_id=team.id,
@@ -93,57 +96,53 @@ def seed_initial_demo_data():
                 db.refresh(svc)
                 svc_map[s_name] = svc
 
-            # 5. Pipeline Runs: In LIVE mode, runs only come from actual CI/CD executions!
-            if not is_live:
-                now = datetime.now(timezone.utc)
-                for i in range(25):
-                    svc_name = random.choice(list(svc_map.keys()))
-                    svc = svc_map[svc_name]
-                    is_deferred = (svc.tier != "critical" and random.random() > 0.45)
-                    duration = random.uniform(90.0, 480.0)
-                    cpu_u = random.uniform(35.0, 75.0)
-                    energy_kwh = round((duration / 3600.0) * (5.0 + 20.0 * (cpu_u / 100.0)) / 1000.0, 6)
+            now = datetime.now(timezone.utc)
+            for i in range(25):
+                svc_name = random.choice(list(svc_map.keys()))
+                svc = svc_map[svc_name]
+                is_deferred = (svc.tier != "critical" and random.random() > 0.45)
+                duration = random.uniform(90.0, 480.0)
+                cpu_u = random.uniform(35.0, 75.0)
+                energy_kwh = round((duration / 3600.0) * (5.0 + 20.0 * (cpu_u / 100.0)) / 1000.0, 6)
 
-                    reg = svc.preferred_region
-                    c_saved = round(random.uniform(5.0, 45.0), 2) if is_deferred else 0.0
-                    c_saved_pct = round(random.uniform(15.0, 42.0), 1) if is_deferred else 0.0
-                    w_saved = round(random.uniform(0.1, 1.8), 3) if is_deferred else 0.0
-                    w_saved_pct = round(random.uniform(20.0, 60.0), 1) if is_deferred else 0.0
+                reg = svc.preferred_region
+                c_saved = round(random.uniform(5.0, 45.0), 2) if is_deferred else 0.0
+                c_saved_pct = round(random.uniform(15.0, 42.0), 1) if is_deferred else 0.0
+                w_saved = round(random.uniform(0.1, 1.8), 3) if is_deferred else 0.0
+                w_saved_pct = round(random.uniform(20.0, 60.0), 1) if is_deferred else 0.0
 
-                    c_consumed = round(random.uniform(12.0, 85.0), 2)
-                    w_consumed = round(random.uniform(0.08, 0.95), 3)
+                c_consumed = round(random.uniform(12.0, 85.0), 2)
+                w_consumed = round(random.uniform(0.08, 0.95), 3)
 
-                    run = PipelineRun(
-                        run_id=f"run_hist_{1000 + i}",
-                        service_id=svc.id,
-                        team_name=svc.team.name,
-                        branch="main" if random.random() > 0.3 else "feature/green-opt",
-                        commit_sha=f"{random.randint(1000000, 9999999):x}",
-                        status="SUCCESS" if random.random() > 0.08 else "FAILED",
-                        decision="DEFER" if is_deferred else "RUN_NOW",
-                        duration_seconds=round(duration, 1),
-                        cpu_utilization_pct=round(cpu_u, 1),
-                        energy_it_kwh=energy_kwh,
-                        energy_total_kwh=round(energy_kwh * 1.135, 6),
-                        baseline_region="us-east-1",
-                        execution_region=reg,
-                        carbon_intensity_gco2e_per_kwh=320.0,
-                        carbon_consumed_gco2e=c_consumed,
-                        baseline_carbon_gco2e=c_consumed + c_saved,
-                        carbon_saved_gco2e=c_saved,
-                        carbon_savings_pct=c_saved_pct,
-                        water_total_liters=w_consumed,
-                        baseline_water_liters=w_consumed + w_saved,
-                        water_saved_liters=w_saved,
-                        water_savings_pct=w_saved_pct,
-                        created_at=now - timedelta(hours=random.uniform(1, 72))
-                    )
-                    db.add(run)
+                run = PipelineRun(
+                    run_id=f"run_hist_{1000 + i}",
+                    service_id=svc.id,
+                    team_name=svc.team.name,
+                    branch="main" if random.random() > 0.3 else "feature/green-opt",
+                    commit_sha=f"{random.randint(1000000, 9999999):x}",
+                    status="SUCCESS" if random.random() > 0.08 else "FAILED",
+                    decision="DEFER" if is_deferred else "RUN_NOW",
+                    duration_seconds=round(duration, 1),
+                    cpu_utilization_pct=round(cpu_u, 1),
+                    energy_it_kwh=energy_kwh,
+                    energy_total_kwh=round(energy_kwh * 1.135, 6),
+                    baseline_region="us-east-1",
+                    execution_region=reg,
+                    carbon_intensity_gco2e_per_kwh=320.0,
+                    carbon_consumed_gco2e=c_consumed,
+                    baseline_carbon_gco2e=c_consumed + c_saved,
+                    carbon_saved_gco2e=c_saved,
+                    carbon_savings_pct=c_saved_pct,
+                    water_total_liters=w_consumed,
+                    baseline_water_liters=w_consumed + w_saved,
+                    water_saved_liters=w_saved,
+                    water_savings_pct=w_saved_pct,
+                    created_at=now - timedelta(hours=random.uniform(1, 72))
+                )
+                db.add(run)
 
-                db.commit()
-                print("✓ Seeded demo teams, services, budgets, and 25 pipeline runs successfully.")
-            else:
-                print("✓ LIVE MODE: Clean teams, services, and zero-baseline SLO budgets initialized. Awaiting live pipeline runs.")
+            db.commit()
+            print("✓ Seeded demo teams, services, budgets, and 25 pipeline runs successfully.")
     finally:
         db.close()
 
