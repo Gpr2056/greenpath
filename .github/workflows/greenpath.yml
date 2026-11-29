@@ -14,6 +14,7 @@ jobs:
     name: 🧪 Quality & Formula Validation
     runs-on: ubuntu-latest
     outputs:
+      pipeline_started_at_utc: ${{ steps.measure_runner_start.outputs.started_at_utc }}
       metrics_duration_seconds: ${{ steps.measure_runner_end.outputs.duration_seconds }}
       metrics_cpu_utilization_pct: ${{ steps.measure_runner_end.outputs.cpu_utilization_pct }}
       metrics_runner_cpu_count: ${{ steps.measure_runner_end.outputs.runner_cpu_count }}
@@ -22,6 +23,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Start runner measurement
+        id: measure_runner_start
         run: python pipeline/runner_metrics.py start --state "$RUNNER_TEMP/greenpath-runner-start.json"
 
       - name: Set up Python
@@ -197,7 +199,7 @@ jobs:
           GATE_STATUS: ${{ needs.carbon-water-gate.result }}
           DEPLOY_STATUS: ${{ needs.deploy-to-ec2.result }}
           GATE_DECISION: ${{ needs.carbon-water-gate.outputs.decision }}
-          WORKFLOW_STARTED_AT: ${{ github.run_started_at }}
+          WORKFLOW_STARTED_AT: ${{ needs.lint-and-test.outputs.pipeline_started_at_utc }}
           GITHUB_RUNNER_REGION: ${{ vars.GITHUB_RUNNER_REGION }}
           GREENPATH_HOST: ${{ secrets.EC2_HOST || '32.237.99.42' }}
           GREENPATH_TELEMETRY_TOKEN: ${{ secrets.GREENPATH_TELEMETRY_TOKEN }}

@@ -5,6 +5,7 @@ import argparse
 import json
 import os
 import time
+from datetime import datetime, timezone
 from pathlib import Path
 
 
@@ -18,7 +19,17 @@ def cpu_counters():
 
 def start(path):
     total, idle = cpu_counters()
-    Path(path).write_text(json.dumps({"monotonic": time.monotonic(), "total": total, "idle": idle}))
+    started_at = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+    Path(path).write_text(json.dumps({
+        "monotonic": time.monotonic(),
+        "total": total,
+        "idle": idle,
+        "started_at_utc": started_at,
+    }))
+    output = os.environ.get("GITHUB_OUTPUT")
+    if output:
+        with open(output, "a", encoding="utf-8") as output_file:
+            output_file.write(f"started_at_utc={started_at}\n")
 
 
 def finish(path):

@@ -39,8 +39,14 @@ average_cpu_count = (
     round(sum(item["duration"] * int(item["runner_cpu_count"]) for item in cpu_count_measurements) / cpu_count_seconds)
     if cpu_count_seconds else None
 )
-started_at = datetime.fromisoformat(os.environ["WORKFLOW_STARTED_AT"].replace("Z", "+00:00"))
-wall_seconds = max(0.0, (datetime.now(timezone.utc) - started_at).total_seconds())
+started_at_value = os.environ.get("WORKFLOW_STARTED_AT", "").strip()
+wall_seconds = None
+if started_at_value:
+    try:
+        started_at = datetime.fromisoformat(started_at_value.replace("Z", "+00:00"))
+        wall_seconds = max(0.0, (datetime.now(timezone.utc) - started_at).total_seconds())
+    except ValueError:
+        print("Workflow start time is invalid; pipeline wall duration will be unavailable.", file=sys.stderr)
 statuses = {
     name: os.environ.get(f"{name.upper()}_STATUS", "skipped")
     for name in jobs
@@ -71,13 +77,13 @@ payload = {
     "instance_type": "github-hosted-ubuntu",
     "workload_type": "github_actions",
     "measurement_source": "linux_proc_stat;job_active_seconds_sum",
-    "pipeline_wall_duration_seconds": round(wall_seconds, 3),
+    "pipeline_wall_duration_seconds": round(wall_seconds, 3) if wall_seconds is not None else None,
     "deployment_completed": deployment_completed,
     "container_metrics": {
         "job_measurements": measurements,
         "job_statuses": statuses,
         "scheduler_decision": os.environ.get("GATE_DECISION", "RUN_NOW"),
-        "wall_duration_source": "github.run_started_at_to_telemetry_time",
+        "wall_duration_source": "first_job_runner_measurement_to_telemetry_time" if wall_seconds is not None else "unavailable",
     },
 }
 
