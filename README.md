@@ -81,6 +81,9 @@ In your GitHub repository, navigate to **Settings** → **Secrets and variables*
 |---|---|
 | `EC2_HOST` | Your EC2 Public IPv4 address (e.g. `3.88.120.45`) |
 | `EC2_SSH_KEY` | The full contents of your `greenpath-key.pem` private key |
+| `ELECTRICITY_MAPS_API_KEY` | Your Electricity Maps API key |
+
+Add each value under **Settings → Secrets and variables → Actions → New repository secret**. The deployment workflow transfers the Electricity Maps key over SSH and writes it to the server's ignored `.env` file; never put the key in a tracked file.
 
 Every time code is pushed or a PR is created:
 - GitHub Actions automatically runs the quality tests.

@@ -7,6 +7,19 @@
 
 set -euo pipefail
 
+# The GitHub Actions deploy job sends this value through SSH stdin so it never
+# needs to appear in the repository, SSH command line, or workflow logs.
+if [[ "${1:-}" == "--read-api-key-stdin" ]]; then
+    if ! IFS= read -r ELECTRICITY_MAPS_API_KEY; then
+        echo "ERROR: Expected Electricity Maps API key on stdin." >&2
+        exit 1
+    fi
+    if [[ -z "$ELECTRICITY_MAPS_API_KEY" ]]; then
+        echo "ERROR: Electricity Maps API key is empty." >&2
+        exit 1
+    fi
+fi
+
 echo "=================================================="
 echo "🌿 Starting GreenPath EC2 Server Setup"
 echo "=================================================="
@@ -80,9 +93,35 @@ cd "$HOME/greenpath"
 if [ ! -f .env ] && [ -f .env.example ]; then
     cp .env.example .env
 fi
-sed -i 's/your_electricity_maps_api_key_here/em_hfSB47PZTAy722b2batEsyqA5NJEbJUQ/g' .env || true
 sed -i 's/APP_MODE=.*/APP_MODE=LIVE/g' .env || true
-sed -i 's/ELECTRICITY_MAPS_API_KEY=.*/ELECTRICITY_MAPS_API_KEY=em_hfSB47PZTAy722b2batEsyqA5NJEbJUQ/g' .env || true
+
+if [[ -n "${ELECTRICITY_MAPS_API_KEY:-}" ]]; then
+    # Use a mode-restricted temporary file so the key is not placed in argv.
+    umask 077
+    secret_file=$(mktemp)
+    trap 'rm -f "$secret_file"' EXIT
+    printf '%s\n' "$ELECTRICITY_MAPS_API_KEY" > "$secret_file"
+    python3 - "$secret_file" "$HOME/greenpath/.env" <<'PY'
+import json
+import pathlib
+import sys
+
+secret_path = pathlib.Path(sys.argv[1])
+env_path = pathlib.Path(sys.argv[2])
+api_key = secret_path.read_text(encoding="utf-8").rstrip("\r\n")
+lines = env_path.read_text(encoding="utf-8").splitlines() if env_path.exists() else []
+entry = f"ELECTRICITY_MAPS_API_KEY={json.dumps(api_key)}"
+for index, line in enumerate(lines):
+    if line.startswith("ELECTRICITY_MAPS_API_KEY="):
+        lines[index] = entry
+        break
+else:
+    lines.append(entry)
+env_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+env_path.chmod(0o600)
+PY
+    unset ELECTRICITY_MAPS_API_KEY
+fi
 
 # Start Docker Compose
 sudo docker compose down || docker compose down || true

@@ -91,11 +91,16 @@ jobs:
         env:
           EC2_HOST: ${{ secrets.EC2_HOST }}
           SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
+          ELECTRICITY_MAPS_API_KEY: ${{ secrets.ELECTRICITY_MAPS_API_KEY }}
         run: |
           TARGET_HOST="${EC2_HOST:-32.237.99.42}"
           if [ -z "$SSH_KEY" ]; then
             echo "::warning::EC2_SSH_KEY secret not found in repository secrets. Skipping live SSH deployment step."
             exit 0
+          fi
+          if [ -z "$ELECTRICITY_MAPS_API_KEY" ]; then
+            echo "::error::ELECTRICITY_MAPS_API_KEY secret is required for live deployment."
+            exit 1
           fi
 
           echo "Setting up SSH Key..."
@@ -111,7 +116,7 @@ jobs:
           fi
           echo "Selected SSH user: $SSH_USER"
 
-          ssh -i ~/.ssh/id_rsa -o StrictHostKeyChecking=no "$SSH_USER"@"$TARGET_HOST" "
+          printf '%s\n' "$ELECTRICITY_MAPS_API_KEY" | ssh -i ~/.ssh/id_rsa -o StrictHostKeyChecking=no "$SSH_USER"@"$TARGET_HOST" "
             set -e
             echo 'Connected to AWS EC2 instance!'
             if [ ! -d ~/greenpath ]; then
@@ -119,7 +124,7 @@ jobs:
             fi
             cd ~/greenpath
             git pull origin main || true
-            bash infra/setup_server.sh
+            bash infra/setup_server.sh --read-api-key-stdin
           "
 
   post-run-telemetry:
