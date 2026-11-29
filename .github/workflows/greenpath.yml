@@ -82,7 +82,13 @@ jobs:
           TARGET_HOST="${EC2_HOST:-32.237.99.42}"
           CLEAN_HOST=$(echo "$TARGET_HOST" | sed -e 's|^[^/]*//||' -e 's|/.*$||')
 
-          PAYLOAD=$(python3 -c 'import json, os; print(json.dumps({"service_name":"payment-gateway","team_name":"payments-svc","branch":os.environ["GATE_BRANCH"],"commit_sha":os.environ["GATE_COMMIT_SHA"],"run_id":os.environ["GATE_RUN_ID"]}))')
+          GATE_PREFERRED_REGION=$(awk '/^infrastructure:/{infrastructure=1; next} infrastructure && /^[^[:space:]]/{exit} infrastructure && /^[[:space:]]+preferred_region:/{gsub(/"/, "", $2); print $2; exit}' templates/golden-path/service.yaml)
+          if [ -z "$GATE_PREFERRED_REGION" ]; then
+            echo "::error::Service configuration has no preferred region."
+            exit 1
+          fi
+          export GATE_PREFERRED_REGION
+          PAYLOAD=$(python3 -c 'import json, os; print(json.dumps({"service_name":"payment-gateway","team_name":"payments-svc","branch":os.environ["GATE_BRANCH"],"commit_sha":os.environ["GATE_COMMIT_SHA"],"run_id":os.environ["GATE_RUN_ID"],"preferred_region":os.environ["GATE_PREFERRED_REGION"]}))')
 
           echo "Querying GreenPath Gate at http://$CLEAN_HOST/api/gate/check..."
           if ! RAW_RESP=$(curl -fsS -m 10 -X POST "http://$CLEAN_HOST/api/gate/check" -H "Content-Type: application/json" -d "$PAYLOAD" || curl -fsS -m 10 -X POST "http://$CLEAN_HOST:8000/api/gate/check" -H "Content-Type: application/json" -d "$PAYLOAD"); then

@@ -99,7 +99,12 @@ export default function PipelineRunsPage({ runs }) {
                     </span>
                   )}
                 </td>
-                <td className="py-3.5 font-mono text-slate-300">{r.execution_region}</td>
+                <td className="py-3.5 font-mono text-slate-300">
+                  {r.execution_region}
+                  {r.deployment_target_region && r.deployment_target_region !== 'unknown' && (
+                    <div className="text-[10px] text-slate-500">Target: {r.deployment_target_region}</div>
+                  )}
+                </td>
                 <td className="py-3.5 font-mono text-slate-300">
                   {r.duration_seconds}s
                   {r.pipeline_wall_duration_seconds ? <div className="text-[10px] text-slate-500">Pipeline wall {r.pipeline_wall_duration_seconds}s</div> : null}

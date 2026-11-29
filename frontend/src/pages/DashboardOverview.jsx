@@ -124,7 +124,12 @@ export default function DashboardOverview({ dora, runs, budgets, forecasts, acti
                         </span>
                       )}
                     </td>
-                    <td className="py-3 font-mono text-slate-300">{r.execution_region}</td>
+                    <td className="py-3 font-mono text-slate-300">
+                      {r.execution_region}
+                      {r.deployment_target_region && r.deployment_target_region !== 'unknown' && (
+                        <div className="text-[10px] text-slate-500">Target: {r.deployment_target_region}</div>
+                      )}
+                    </td>
                     <td className="py-3 font-mono">
                       <span className="text-slate-200">{r.carbon_consumed_gco2e}g</span>
                       {r.carbon_saved_gco2e > 0 && (

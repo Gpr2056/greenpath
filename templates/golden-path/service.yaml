@@ -29,7 +29,7 @@ sla_and_green_slo:
   water_cap_liters: 30.0
 
 infrastructure:
-  preferred_region: "us-east-1"
+  preferred_region: "ap-southeast-2"
   fallback_regions:
     - "us-west-2"
     - "eu-north-1"

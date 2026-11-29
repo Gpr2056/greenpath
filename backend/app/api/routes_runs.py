@@ -39,6 +39,7 @@ def list_runs(
             "cpu_count": (r.carbon_metrics or {}).get("cpu_count"),
             "energy_it_kwh": r.energy_it_kwh,
             "execution_region": r.execution_region,
+            "deployment_target_region": (r.carbon_metrics or {}).get("deployment_target_region", "unknown"),
             "carbon_consumed_gco2e": r.carbon_consumed_gco2e,
             "carbon_saved_gco2e": r.carbon_saved_gco2e,
             "carbon_savings_pct": r.carbon_savings_pct,

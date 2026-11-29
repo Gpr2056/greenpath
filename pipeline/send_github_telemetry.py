@@ -70,7 +70,8 @@ ingest_token = os.environ.get("GREENPATH_TELEMETRY_TOKEN", "").strip()
 if not ingest_token:
     print("GREENPATH_TELEMETRY_TOKEN is unavailable; skipping authenticated telemetry.", file=sys.stderr)
     sys.exit(0)
-region = os.environ.get("GATE_REGION", "").strip() or os.environ.get("GITHUB_RUNNER_REGION", "").strip() or "unknown"
+runner_region = os.environ.get("GITHUB_RUNNER_REGION", "").strip() or "unknown"
+deployment_target_region = os.environ.get("GATE_REGION", "").strip() or "unknown"
 
 payload = {
     "run_id": f"gha_{os.environ['GITHUB_RUN_ID']}_{os.environ.get('GITHUB_RUN_ATTEMPT', '1')}",
@@ -83,8 +84,8 @@ payload = {
     "duration_seconds": round(compute_seconds, 3),
     "cpu_utilization_pct": round(average_cpu_pct, 2),
     "cpu_count": average_cpu_count,
-    "execution_region": region,
-    "baseline_region": region,
+    "execution_region": runner_region,
+    "baseline_region": runner_region,
     "instance_type": "github-hosted-ubuntu",
     "workload_type": "github_actions",
     "measurement_source": "linux_proc_stat;job_active_seconds_sum",
@@ -95,6 +96,7 @@ payload = {
         "job_statuses": statuses,
         "scheduler_decision": gate_decision,
         "deferral_id": dispatched_deferral_id or None,
+        "deployment_target_region": deployment_target_region,
         "wall_duration_source": "first_job_runner_measurement_to_telemetry_time" if wall_seconds is not None else "unavailable",
     },
 }

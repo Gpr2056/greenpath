@@ -234,6 +234,7 @@ async def ingest_telemetry(
             "pipeline_wall_duration_seconds": req.pipeline_wall_duration_seconds,
             "deployment_completed": req.deployment_completed,
             "container_metrics": req.container_metrics or {},
+            "deployment_target_region": (req.container_metrics or {}).get("deployment_target_region", "unknown"),
             "duration_s": carbon_res.duration_seconds,
             "energy_it_kwh": carbon_res.energy_it_kwh,
             "energy_total_kwh": carbon_res.energy_total_kwh,
