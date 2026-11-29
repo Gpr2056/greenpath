@@ -132,6 +132,12 @@ jobs:
             cd ~/greenpath
             git pull origin main || true
 
+            # Auto-bootstrap if docker is not installed
+            if ! command -v docker &>/dev/null || ! docker compose version &>/dev/null; then
+              echo "Docker not detected on instance. Running server bootstrap..."
+              bash infra/setup_server.sh
+            fi
+
             # Create or update production .env in LIVE mode
             if [ ! -f .env ]; then
               cp .env.example .env
