@@ -9,7 +9,8 @@ export default function WaterFootprintPage({ dora }) {
     { name: 'eu-central-1', zone: 'DE', pue: 1.135, wue_site: 0.18, ewif: 0.92, wue_source: 1.224, cooling: 'Air-cooled chiller' },
     { name: 'us-west-2', zone: 'US-NW-PACW', pue: 1.135, wue_site: 0.30, ewif: 0.42, wue_source: 0.777, cooling: 'Free air economizer' },
     { name: 'us-east-1', zone: 'US-MIDA-PJM', pue: 1.135, wue_site: 0.55, ewif: 1.18, wue_source: 1.889, cooling: 'Hybrid evaporative' },
-    { name: 'ap-south-1', zone: 'IN-WE', pue: 1.25, wue_site: 1.45, ewif: 1.65, wue_source: 3.513, cooling: 'Evaporative tropical' }
+    { name: 'ap-south-1', zone: 'IN-WE', pue: 1.25, wue_site: 1.45, ewif: 1.65, wue_source: 3.513, cooling: 'Evaporative tropical', source: 'Regional reference' },
+    { name: 'ap-southeast-2', zone: 'AU-NSW', pue: 1.15, wue_site: 0.50, ewif: 1.10, wue_source: 1.765, cooling: 'Default mixed estimate', source: 'Fallback estimate' }
   ];
 
   return (
@@ -78,6 +79,7 @@ export default function WaterFootprintPage({ dora }) {
                 <th className="py-2.5 font-semibold">EWIF Grid (L/kWh)</th>
                 <th className="py-2.5 font-semibold">WUE Source (Total L/kWh)</th>
                 <th className="py-2.5 font-semibold">Cooling Architecture</th>
+                <th className="py-2.5 font-semibold">Coefficient Source</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border/60">
@@ -90,6 +92,7 @@ export default function WaterFootprintPage({ dora }) {
                   <td className="py-3 font-mono text-slate-300">{r.ewif}</td>
                   <td className="py-3 font-mono font-bold text-sky-400">{r.wue_source}</td>
                   <td className="py-3 text-slate-400">{r.cooling}</td>
+                  <td className={`py-3 ${r.source === 'Fallback estimate' ? 'text-amber-400' : 'text-slate-400'}`}>{r.source || 'Regional reference'}</td>
                 </tr>
               ))}
             </tbody>

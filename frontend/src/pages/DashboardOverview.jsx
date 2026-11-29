@@ -114,9 +114,13 @@ export default function DashboardOverview({ dora, runs, budgets, forecasts, acti
                         <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded border border-amber-500/20">
                           <PauseCircle className="w-3 h-3" /> DEFERRED
                         </span>
-                      ) : (
+                      ) : r.decision === 'RUN_NOW' ? (
                         <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20">
                           <CheckCircle2 className="w-3 h-3" /> RUN NOW
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-400 bg-slate-500/10 px-2 py-0.5 rounded border border-slate-500/20">
+                          {r.decision || 'NOT EVALUATED'}
                         </span>
                       )}
                     </td>

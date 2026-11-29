@@ -41,6 +41,7 @@ export default function Navbar({ activeRegion, setActiveRegion }) {
               <option value="us-west-2" className="bg-surface text-slate-200">us-west-2 (Oregon)</option>
               <option value="eu-north-1" className="bg-surface text-slate-200">eu-north-1 (Stockholm)</option>
               <option value="ap-south-1" className="bg-surface text-slate-200">ap-south-1 (Mumbai)</option>
+              <option value="ap-southeast-2" className="bg-surface text-slate-200">ap-southeast-2 (Sydney)</option>
             </select>
           </div>
         </div>

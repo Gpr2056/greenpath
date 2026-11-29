@@ -91,7 +91,7 @@ class PipelineRun(Base):
     branch = Column(String(50), default="main")
     commit_sha = Column(String(64), nullable=True)
     status = Column(String(30), default="SUCCESS")  # SUCCESS, DEFERRED, FAILED, RUNNING
-    decision = Column(String(30), default="RUN_NOW")  # RUN_NOW, DEFER, DENY
+    decision = Column(String(30), default="NOT_EVALUATED")  # RUN_NOW, DEFER, DENY, NOT_EVALUATED, NOT_APPLICABLE
 
     duration_seconds = Column(Float, default=0.0)
     cpu_utilization_pct = Column(Float, default=45.0)
@@ -138,10 +138,13 @@ class DeferralRecord(Base):
     defer_reason = Column(String(255), nullable=False)
     original_arrival_time = Column(DateTime, default=utc_now)
     scheduled_execution_time = Column(DateTime, nullable=False)
+    deadline_at = Column(DateTime, nullable=True)
+    execution_region = Column(String(50), default="unknown")
+    commit_sha = Column(String(64), nullable=True)
     delay_hours = Column(Float, default=0.0)
     predicted_carbon_saving_pct = Column(Float, default=0.0)
     predicted_water_saving_pct = Column(Float, default=0.0)
-    status = Column(String(20), default="SCHEDULED")  # SCHEDULED, DISPATCHED, EXPIRED
+    status = Column(String(20), default="SCHEDULED")  # SCHEDULED, DISPATCHED, COMPLETED, FAILED, EXPIRED
 
 class ForecastLog(Base):
     __tablename__ = "forecast_logs"

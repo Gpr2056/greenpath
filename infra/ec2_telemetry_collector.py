@@ -119,7 +119,7 @@ def post_sample(metadata, started, initial_cpu):
         "team_name": "platform-core",
         "branch": "main",
         "status": "SUCCESS",
-        "decision": "RUN_NOW",
+        "decision": "NOT_APPLICABLE",
         "duration_seconds": round(elapsed, 3),
         "cpu_utilization_pct": round(cpu_pct, 2),
         "cpu_count": os.cpu_count(),

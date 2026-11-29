@@ -21,9 +21,9 @@ def check_gate(api_url: str, payload: dict) -> dict:
         with urllib.request.urlopen(req, timeout=10) as response:
             return json.loads(response.read().decode("utf-8"))
     except Exception as e:
-        print(f"Warning: Failed to reach GreenPath API ({e}). Defaulting to RUN_NOW.", file=sys.stderr)
+        print(f"Error: Failed to reach GreenPath API ({e}); no gate decision was made.", file=sys.stderr)
         return {
-            "decision": "RUN_NOW",
+            "decision": "NOT_EVALUATED",
             "reason": f"Fallback: {e}",
             "recommended_region": payload.get("preferred_region", "us-east-1"),
             "delay_hours": 0.0,
@@ -56,7 +56,8 @@ def main():
     if args.action == "check":
         res = check_gate(args.api_url, data)
         print(json.dumps(res, indent=2))
-        if res.get("decision") == "DENY":
+        if res.get("decision") != "RUN_NOW":
+            print(f"Gate decision is {res.get('decision')}; refusing immediate execution.", file=sys.stderr)
             sys.exit(1)
     elif args.action == "telemetry":
         res = send_telemetry(args.api_url, data)

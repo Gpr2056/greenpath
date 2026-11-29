@@ -67,10 +67,11 @@ class MultiObjectiveScheduler:
 
         # Check future temporal windows within deadline for the preferred region
         forecast = await electricity_service.get_24h_forecast(current_region)
-        max_slot_offset = min(len(forecast), int(math.floor(deadline_hours)))
-
-        for slot in forecast[:max(1, max_slot_offset)]:
-            h_offset = slot["hour_offset"]
+        max_delay_hours = max(0.0, float(deadline_hours))
+        for slot in forecast:
+            h_offset = float(slot["hour_offset"])
+            if h_offset < 0 or h_offset > max_delay_hours:
+                continue
             ci = slot["carbon_intensity_gco2e_per_kwh"]
             wue = slot["wue_source_l_per_kwh"]
             score = self.score_slot(ci, wue, delay_hours=float(h_offset))
@@ -102,5 +103,4 @@ class MultiObjectiveScheduler:
             "recommended": best_option
         }
 
-import math
 scheduler = MultiObjectiveScheduler()

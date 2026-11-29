@@ -101,6 +101,11 @@ docker compose version || true
 echo "[4/4] Setting up GreenPath application..."
 if [ ! -d "$HOME/greenpath" ]; then
     git clone https://github.com/Gpr2056/greenpath.git "$HOME/greenpath"
+fi
+
+if [[ -n "${GREENPATH_DEPLOY_COMMIT_SHA:-}" ]]; then
+    git -C "$HOME/greenpath" fetch origin "$GREENPATH_DEPLOY_COMMIT_SHA"
+    git -C "$HOME/greenpath" checkout --detach FETCH_HEAD
 else
     cd "$HOME/greenpath" && git pull origin main || true
 fi
@@ -152,6 +157,11 @@ fi
 # Start Docker Compose
 sudo docker compose down || docker compose down || true
 sudo docker compose up -d --build || docker compose up -d --build
+
+if [[ -n "${GREENPATH_DEPLOY_COMMIT_SHA:-}" ]]; then
+    git checkout main
+    git pull origin main || true
+fi
 
 # Collect one-minute EC2 host CPU samples and per-container CPU/runtime snapshots.
 echo "Installing GreenPath EC2 telemetry collector..."

@@ -6,7 +6,7 @@ Evaluates whether a CI/CD pipeline stage should:
 - DENY: team SLO budget completely exhausted and policy is strict
 """
 
-from typing import Dict, Any
+from typing import Dict, Any, Optional
 from datetime import datetime, timezone
 from sqlalchemy.orm import Session
 from app.models.models import Service, Team, CarbonBudget, WaterBudget, DeferralRecord
@@ -19,17 +19,29 @@ class GateService:
         db: Session,
         service_name: str,
         team_name: str,
-        tier: str = "standard",
-        preferred_region: str = "us-east-1",
-        deadline_hours: float = 4.0
+        tier: Optional[str] = None,
+        preferred_region: Optional[str] = None,
+        deadline_hours: Optional[float] = None,
+        flexibility_pct: Optional[float] = None
     ) -> Dict[str, Any]:
+        service = db.query(Service).filter(Service.name == service_name).first()
+        effective_tier = (tier if tier is not None else (service.tier if service else None)) or "standard"
+        effective_region = preferred_region or (service.preferred_region if service else None) or "us-east-1"
+        configured_deadline = deadline_hours if deadline_hours is not None else (service.deadline_hours if service else 4.0)
+        configured_flexibility = flexibility_pct if flexibility_pct is not None else (service.flexibility_pct if service else 100.0)
+        if configured_deadline is None:
+            configured_deadline = 4.0
+        if configured_flexibility is None:
+            configured_flexibility = 100.0
+        effective_deadline = max(0.0, float(configured_deadline)) * min(100.0, max(0.0, float(configured_flexibility))) / 100.0
+
         # 1. Tier Rules: Critical services NEVER defer (zero tolerance for production block)
-        if tier.lower() == "critical":
-            live_curr = await electricity_service.get_live_intensity(preferred_region)
+        if effective_tier.lower() == "critical":
+            live_curr = await electricity_service.get_live_intensity(effective_region)
             return {
                 "decision": "RUN_NOW",
                 "reason": "Critical tier workload bypasses green scheduling guardrails.",
-                "recommended_region": preferred_region,
+                "recommended_region": effective_region,
                 "current_carbon_intensity": live_curr["carbon_intensity_gco2e_per_kwh"],
                 "current_water_intensity": live_curr["wue_source_l_per_kwh"],
                 "scheduled_time": datetime.now(timezone.utc),
@@ -42,11 +54,11 @@ class GateService:
         team = db.query(Team).filter(Team.name == team_name).first()
         if team:
             cb = db.query(CarbonBudget).filter(CarbonBudget.team_id == team.id).first()
-            if cb and cb.status == "BREACHED" and tier.lower() == "batch":
+            if cb and cb.status == "BREACHED" and effective_tier.lower() == "batch":
                 return {
                     "decision": "DENY",
                     "reason": f"Team '{team_name}' carbon budget is breached. Batch workloads are paused.",
-                    "recommended_region": preferred_region,
+                    "recommended_region": effective_region,
                     "current_carbon_intensity": 0.0,
                     "current_water_intensity": 0.0,
                     "scheduled_time": None,
@@ -57,8 +69,8 @@ class GateService:
 
         # 3. Multi-objective scheduler evaluation (Carbon + Water + Delay)
         eval_result = await scheduler.evaluate_scheduling_options(
-            current_region=preferred_region,
-            deadline_hours=deadline_hours
+            current_region=effective_region,
+            deadline_hours=effective_deadline
         )
 
         rec = eval_result["recommended"]

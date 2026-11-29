@@ -47,6 +47,9 @@
       "ewif_default_l_per_kwh": 1.65,
       "wsf": 0.90,
       "cooling_type": "evaporative_tropical"
+    },
+    "ap-southeast-2": {
+      "grid_zone": "AU-NSW"
     }
   },
   "fuel_mix_water_factors_l_per_kwh": {

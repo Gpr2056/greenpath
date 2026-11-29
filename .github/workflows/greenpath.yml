@@ -8,10 +8,13 @@ on:
   workflow_dispatch:
   repository_dispatch:
     types: [ greenpath-scheduled-run ]
+  schedule:
+    - cron: "*/5 * * * *"
 
 jobs:
   lint-and-test:
     name: 🧪 Quality & Formula Validation
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     outputs:
       pipeline_started_at_utc: ${{ steps.measure_runner_start.outputs.started_at_utc }}
@@ -50,11 +53,13 @@ jobs:
   carbon-water-gate:
     name: 🌿 Carbon & Water Gate Evaluation
     needs: lint-and-test
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     outputs:
       decision: ${{ steps.gate.outputs.decision }}
       recommended_region: ${{ steps.gate.outputs.recommended_region }}
       delay_hours: ${{ steps.gate.outputs.delay_hours }}
+      deferral_id: ${{ steps.gate.outputs.deferral_id }}
       metrics_duration_seconds: ${{ steps.measure_runner_end.outputs.duration_seconds }}
       metrics_cpu_utilization_pct: ${{ steps.measure_runner_end.outputs.cpu_utilization_pct }}
       metrics_runner_cpu_count: ${{ steps.measure_runner_end.outputs.runner_cpu_count }}
@@ -69,44 +74,115 @@ jobs:
         id: gate
         env:
           EC2_HOST: ${{ secrets.EC2_HOST }}
+          GATE_BRANCH: ${{ github.ref_name }}
+          GATE_COMMIT_SHA: ${{ github.sha }}
+          GATE_RUN_ID: gha_${{ github.run_id }}
         run: |
           echo "Evaluating real-time grid carbon and water intensity..."
           TARGET_HOST="${EC2_HOST:-32.237.99.42}"
           CLEAN_HOST=$(echo "$TARGET_HOST" | sed -e 's|^[^/]*//||' -e 's|/.*$||')
 
-          PAYLOAD='{"service_name":"payment-gateway","team_name":"payments-svc","branch":"'${{ github.ref_name }}'","commit_sha":"'${{ github.sha }}'","tier":"standard","preferred_region":"us-east-1","deadline_hours":4.0}'
+          PAYLOAD=$(python3 -c 'import json, os; print(json.dumps({"service_name":"payment-gateway","team_name":"payments-svc","branch":os.environ["GATE_BRANCH"],"commit_sha":os.environ["GATE_COMMIT_SHA"],"run_id":os.environ["GATE_RUN_ID"]}))')
 
           echo "Querying GreenPath Gate at http://$CLEAN_HOST/api/gate/check..."
-          RAW_RESP=$(curl -s -m 10 -X POST "http://$CLEAN_HOST/api/gate/check" -H "Content-Type: application/json" -d "$PAYLOAD" || curl -s -m 10 -X POST "http://$CLEAN_HOST:8000/api/gate/check" -H "Content-Type: application/json" -d "$PAYLOAD" || echo '')
+          if ! RAW_RESP=$(curl -fsS -m 10 -X POST "http://$CLEAN_HOST/api/gate/check" -H "Content-Type: application/json" -d "$PAYLOAD" || curl -fsS -m 10 -X POST "http://$CLEAN_HOST:8000/api/gate/check" -H "Content-Type: application/json" -d "$PAYLOAD"); then
+            echo "::error::GreenPath gate request failed; refusing to deploy without a valid decision."
+            exit 1
+          fi
 
-          echo "Gate Raw Response: $RAW_RESP"
+          GATE_RESPONSE="$RAW_RESP" python3 - <<'PY'
+          import json
+          import math
+          import os
+          import sys
 
-          echo "$RAW_RESP" | python3 -c "
-          import json, sys
-          raw = sys.stdin.read().strip()
           try:
-              data = json.loads(raw)
-          except Exception:
-              data = {'decision': 'RUN_NOW', 'recommended_region': 'us-east-1', 'delay_hours': 0.0}
-          decision = data.get('decision', 'RUN_NOW')
-          region = data.get('recommended_region', 'us-east-1')
-          delay = data.get('delay_hours', 0.0)
-          print(f'decision={decision}')
-          print(f'recommended_region={region}')
-          print(f'delay_hours={delay}')
-          with open('$GITHUB_OUTPUT', 'a') as f:
-              f.write(f'decision={decision}\nrecommended_region={region}\ndelay_hours={delay}\n')
-          "
+              data = json.loads(os.environ.get("GATE_RESPONSE", ""))
+          except json.JSONDecodeError as exc:
+              sys.exit(f"::error::GreenPath gate returned invalid JSON: {exc}")
+          if not isinstance(data, dict):
+              sys.exit("::error::GreenPath gate response must be a JSON object.")
+
+          decision = data.get("decision")
+          if decision not in {"RUN_NOW", "DEFER", "DENY"}:
+              sys.exit("::error::GreenPath gate response has no valid decision; refusing to deploy.")
+          region = data.get("recommended_region")
+          if not isinstance(region, str) or not region.strip():
+              sys.exit("::error::GreenPath gate response has no recommended region.")
+          try:
+              delay = float(data.get("delay_hours", 0.0))
+          except (TypeError, ValueError):
+              sys.exit("::error::GreenPath gate response has an invalid delay.")
+          if not math.isfinite(delay) or delay < 0:
+              sys.exit("::error::GreenPath gate response has an invalid delay.")
+
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              output.write(f"decision={decision}\nrecommended_region={region}\ndelay_hours={delay}\n")
+          print(f"Gate decision: {decision}; region: {region}; delay: {delay}h")
+          PY
 
       - name: Finish runner measurement
         id: measure_runner_end
         if: always()
         run: python pipeline/runner_metrics.py finish --state "$RUNNER_TEMP/greenpath-runner-start.json"
 
+  dispatch-deferred:
+    name: ⏱️ Dispatch Due Deferrals
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    outputs:
+      dispatch_due: ${{ steps.claim.outputs.dispatch_due }}
+      decision: ${{ steps.claim.outputs.decision }}
+      recommended_region: ${{ steps.claim.outputs.recommended_region }}
+      delay_hours: ${{ steps.claim.outputs.delay_hours }}
+      deferral_id: ${{ steps.claim.outputs.deferral_id }}
+      commit_sha: ${{ steps.claim.outputs.commit_sha }}
+    steps:
+      - name: Claim one due deferral
+        id: claim
+        env:
+          EC2_HOST: ${{ secrets.EC2_HOST }}
+          GREENPATH_TELEMETRY_TOKEN: ${{ secrets.GREENPATH_TELEMETRY_TOKEN }}
+        run: |
+          TARGET_HOST="${EC2_HOST:-32.237.99.42}"
+          CLEAN_HOST=$(echo "$TARGET_HOST" | sed -e 's|^[^/]*//||' -e 's|/.*$||')
+          if [ -z "$GREENPATH_TELEMETRY_TOKEN" ]; then
+            echo "::error::GREENPATH_TELEMETRY_TOKEN is required to claim deferred deployments."
+            exit 1
+          fi
+          if ! RAW_RESP=$(curl -fsS -m 15 -X POST "http://$CLEAN_HOST/api/gate/deferrals/claim" -H "Authorization: Bearer $GREENPATH_TELEMETRY_TOKEN" || curl -fsS -m 15 -X POST "http://$CLEAN_HOST:8000/api/gate/deferrals/claim" -H "Authorization: Bearer $GREENPATH_TELEMETRY_TOKEN"); then
+            echo "::error::GreenPath deferral dispatcher request failed."
+            exit 1
+          fi
+          GATE_RESPONSE="$RAW_RESP" python3 - <<'PY'
+          import json
+          import os
+          import sys
+
+          data = json.loads(os.environ.get("GATE_RESPONSE", ""))
+          if not isinstance(data, dict):
+              sys.exit("::error::Deferral dispatcher returned an invalid response.")
+          if not data.get("dispatch_due"):
+              values = {"dispatch_due": "false", "decision": "NOOP", "recommended_region": "", "delay_hours": "0", "deferral_id": ""}
+          else:
+              if data.get("decision") != "DEFER" or not isinstance(data.get("deferral_id"), int):
+                  sys.exit("::error::Deferral dispatcher returned an invalid claimed workload.")
+              region = data.get("recommended_region")
+              if not isinstance(region, str) or not region.strip():
+                  sys.exit("::error::Claimed deferral has no execution region.")
+              commit_sha = data.get("commit_sha")
+              if not isinstance(commit_sha, str) or len(commit_sha) not in (40, 64) or any(ch not in "0123456789abcdefABCDEF" for ch in commit_sha):
+                  sys.exit("::error::Claimed deferral has no valid commit SHA.")
+              values = {"dispatch_due": "true", "decision": "DEFER", "recommended_region": region, "delay_hours": str(data.get("delay_hours", 0)), "deferral_id": str(data["deferral_id"]), "commit_sha": commit_sha}
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              for key, value in values.items():
+                  output.write(f"{key}={value}\n")
+          PY
+
   deploy-to-ec2:
     name: 🚀 Live Deployment to AWS EC2
-    needs: carbon-water-gate
-    if: github.ref == 'refs/heads/main' && needs.carbon-water-gate.outputs.decision != 'DENY'
+    needs: [carbon-water-gate, dispatch-deferred]
+    if: always() && github.ref == 'refs/heads/main' && (needs.carbon-water-gate.outputs.decision == 'RUN_NOW' || needs.dispatch-deferred.outputs.dispatch_due == 'true')
     runs-on: ubuntu-latest
     outputs:
       metrics_duration_seconds: ${{ steps.measure_runner_end.outputs.duration_seconds }}
@@ -126,6 +202,7 @@ jobs:
           ELECTRICITY_MAPS_API_KEY: ${{ secrets.ELECTRICITY_MAPS_API_KEY }}
           GREENPATH_TELEMETRY_TOKEN: ${{ secrets.GREENPATH_TELEMETRY_TOKEN }}
           SECRET_KEY: ${{ secrets.SECRET_KEY }}
+          DEPLOY_COMMIT_SHA: ${{ needs.dispatch-deferred.outputs.commit_sha }}
         run: |
           TARGET_HOST="${EC2_HOST:-32.237.99.42}"
           if [ -z "$SSH_KEY" ]; then
@@ -165,7 +242,13 @@ jobs:
               git clone https://github.com/${{ github.repository }} ~/greenpath
             fi
             cd ~/greenpath
-            git pull origin main || true
+            if [ -n "$DEPLOY_COMMIT_SHA" ]; then
+              git fetch origin "$DEPLOY_COMMIT_SHA"
+              git checkout --detach FETCH_HEAD
+              export GREENPATH_DEPLOY_COMMIT_SHA="$DEPLOY_COMMIT_SHA"
+            else
+              git pull origin main || true
+            fi
             bash infra/setup_server.sh --read-deploy-secrets-stdin
           "
 
@@ -176,7 +259,7 @@ jobs:
 
   post-run-telemetry:
     name: 📊 Record Carbon & Water Telemetry
-    needs: [lint-and-test, carbon-water-gate, deploy-to-ec2]
+    needs: [lint-and-test, carbon-water-gate, dispatch-deferred, deploy-to-ec2]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -198,7 +281,9 @@ jobs:
           LINT_STATUS: ${{ needs.lint-and-test.result }}
           GATE_STATUS: ${{ needs.carbon-water-gate.result }}
           DEPLOY_STATUS: ${{ needs.deploy-to-ec2.result }}
-          GATE_DECISION: ${{ needs.carbon-water-gate.outputs.decision }}
+          GATE_DECISION: ${{ needs.carbon-water-gate.outputs.decision || needs.dispatch-deferred.outputs.decision }}
+          GATE_REGION: ${{ needs.carbon-water-gate.outputs.recommended_region || needs.dispatch-deferred.outputs.recommended_region }}
+          DISPATCHED_DEFERRAL_ID: ${{ needs.dispatch-deferred.outputs.deferral_id }}
           WORKFLOW_STARTED_AT: ${{ needs.lint-and-test.outputs.pipeline_started_at_utc }}
           GITHUB_RUNNER_REGION: ${{ vars.GITHUB_RUNNER_REGION }}
           GREENPATH_HOST: ${{ secrets.EC2_HOST || '32.237.99.42' }}

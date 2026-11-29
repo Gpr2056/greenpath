@@ -22,8 +22,8 @@ class ElectricityMapsService:
     def get_zone_for_region(self, region: str) -> str:
         regions = self.config.get("regions", {})
         if region in regions:
-            return regions[region].get("grid_zone", "US-MIDA-PJM")
-        return "US-MIDA-PJM"
+            return regions[region].get("grid_zone", "UNKNOWN-ZONE")
+        return "UNKNOWN-ZONE"
 
     async def get_live_intensity(self, region: str) -> Dict[str, Any]:
         """Fetch live intensity; production failures use labeled static fallbacks."""

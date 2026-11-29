@@ -95,7 +95,7 @@ def get_dora_carbon_water_summary(db: Session = Depends(get_db)):
 @router.get("/intensity-forecasts")
 async def get_regional_forecasts():
     """Returns 24h carbon and water intensity curves across regions."""
-    regions = ["us-east-1", "us-west-2", "eu-north-1", "ap-south-1"]
+    regions = ["us-east-1", "us-west-2", "eu-north-1", "ap-south-1", "ap-southeast-2"]
     data = {}
     for r in regions:
         data[r] = await electricity_service.get_24h_forecast(r)

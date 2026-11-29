@@ -52,14 +52,25 @@ statuses = {
     for name in jobs
 }
 all_statuses = list(statuses.values())
-overall_status = "FAILED" if "failure" in all_statuses else "CANCELLED" if "cancelled" in all_statuses else "SUCCESS"
 deployment_completed = statuses["deploy"] == "success"
+dispatched_deferral_id = os.environ.get("DISPATCHED_DEFERRAL_ID", "").strip()
+gate_decision = os.environ.get("GATE_DECISION", "").strip().upper()
+if gate_decision not in {"RUN_NOW", "DEFER", "DENY"}:
+    gate_decision = "NOT_EVALUATED"
+overall_status = "FAILED" if "failure" in all_statuses else "CANCELLED" if "cancelled" in all_statuses else "SUCCESS"
+if overall_status == "SUCCESS" and not deployment_completed:
+    if gate_decision == "DENY":
+        overall_status = "DENIED"
+    elif gate_decision == "DEFER":
+        overall_status = "FAILED" if dispatched_deferral_id else "DEFERRED"
+    elif gate_decision == "RUN_NOW":
+        overall_status = "NOT_DEPLOYED"
 host = os.environ["GREENPATH_HOST"].strip().removeprefix("https://").removeprefix("http://").rstrip("/")
 ingest_token = os.environ.get("GREENPATH_TELEMETRY_TOKEN", "").strip()
 if not ingest_token:
     print("GREENPATH_TELEMETRY_TOKEN is unavailable; skipping authenticated telemetry.", file=sys.stderr)
     sys.exit(0)
-region = os.environ.get("GITHUB_RUNNER_REGION", "").strip() or "unknown"
+region = os.environ.get("GATE_REGION", "").strip() or os.environ.get("GITHUB_RUNNER_REGION", "").strip() or "unknown"
 
 payload = {
     "run_id": f"gha_{os.environ['GITHUB_RUN_ID']}_{os.environ.get('GITHUB_RUN_ATTEMPT', '1')}",
@@ -68,7 +79,7 @@ payload = {
     "branch": os.environ["GITHUB_REF_NAME"],
     "commit_sha": os.environ["GITHUB_SHA"],
     "status": overall_status,
-    "decision": "RUN_NOW",
+    "decision": gate_decision,
     "duration_seconds": round(compute_seconds, 3),
     "cpu_utilization_pct": round(average_cpu_pct, 2),
     "cpu_count": average_cpu_count,
@@ -82,7 +93,8 @@ payload = {
     "container_metrics": {
         "job_measurements": measurements,
         "job_statuses": statuses,
-        "scheduler_decision": os.environ.get("GATE_DECISION", "RUN_NOW"),
+        "scheduler_decision": gate_decision,
+        "deferral_id": dispatched_deferral_id or None,
         "wall_duration_source": "first_job_runner_measurement_to_telemetry_time" if wall_seconds is not None else "unavailable",
     },
 }

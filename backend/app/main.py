@@ -5,7 +5,7 @@ import random
 from datetime import datetime, timezone, timedelta
 
 from app.core.config import settings
-from app.core.database import Base, engine, SessionLocal
+from app.core.database import Base, engine, SessionLocal, migrate_deferral_record_columns
 from app.core.security import get_password_hash
 from app.models.models import User, Team, Service, CarbonBudget, WaterBudget, PipelineRun
 from app.api import routes_auth, routes_gate, routes_services, routes_budgets, routes_runs, routes_metrics
@@ -150,6 +150,7 @@ def seed_initial_demo_data():
 async def lifespan(app: FastAPI):
     # Create DB tables
     Base.metadata.create_all(bind=engine)
+    migrate_deferral_record_columns()
     seed_initial_demo_data()
     yield
 

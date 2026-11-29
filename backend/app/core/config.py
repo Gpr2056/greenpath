@@ -73,7 +73,8 @@ def get_region_coefficients() -> Dict[str, Any]:
             "us-east-1": {"grid_zone": "US-MIDA-PJM", "pue": 1.135, "wue_site_l_per_kwh": 0.55, "ewif_default_l_per_kwh": 1.18, "wsf": 0.25},
             "us-west-2": {"grid_zone": "US-NW-PACW", "pue": 1.135, "wue_site_l_per_kwh": 0.30, "ewif_default_l_per_kwh": 0.42, "wsf": 0.35},
             "eu-north-1": {"grid_zone": "SE-SE3", "pue": 1.10, "wue_site_l_per_kwh": 0.05, "ewif_default_l_per_kwh": 0.08, "wsf": 0.05},
-            "ap-south-1": {"grid_zone": "IN-WE", "pue": 1.25, "wue_site_l_per_kwh": 1.45, "ewif_default_l_per_kwh": 1.65, "wsf": 0.90}
+            "ap-south-1": {"grid_zone": "IN-WE", "pue": 1.25, "wue_site_l_per_kwh": 1.45, "ewif_default_l_per_kwh": 1.65, "wsf": 0.90},
+            "ap-southeast-2": {"grid_zone": "AU-NSW"}
         },
         "fuel_mix_water_factors_l_per_kwh": {
             "coal": 1.85, "gas": 0.78, "nuclear": 2.30, "biomass": 2.10,

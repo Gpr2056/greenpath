@@ -62,11 +62,13 @@ class ServiceOut(BaseModel):
 class GateCheckRequest(BaseModel):
     service_name: str
     team_name: str
+    run_id: Optional[str] = None
     branch: str = "main"
     commit_sha: Optional[str] = None
-    tier: Optional[str] = "standard"
-    preferred_region: Optional[str] = "us-east-1"
-    deadline_hours: Optional[float] = 4.0
+    tier: Optional[str] = None
+    preferred_region: Optional[str] = None
+    deadline_hours: Optional[float] = Field(default=None, ge=0)
+    flexibility_pct: Optional[float] = Field(default=None, ge=0, le=100)
     estimated_duration_seconds: Optional[float] = 300.0  # 5 min default
 
 class GateCheckResponse(BaseModel):
@@ -79,6 +81,7 @@ class GateCheckResponse(BaseModel):
     delay_hours: float = 0.0
     estimated_carbon_savings_pct: float = 0.0
     estimated_water_savings_pct: float = 0.0
+    deferral_id: Optional[int] = None
 
 # --- Telemetry Ingestion ---
 class RunTelemetryRequest(BaseModel):
@@ -88,7 +91,7 @@ class RunTelemetryRequest(BaseModel):
     branch: str = "main"
     commit_sha: Optional[str] = None
     status: str = "SUCCESS"
-    decision: str = "RUN_NOW"
+    decision: str = "NOT_EVALUATED"
     duration_seconds: float = Field(gt=0)
     cpu_utilization_pct: float = Field(ge=0, le=100)
     cpu_count: Optional[int] = Field(default=None, gt=0)
