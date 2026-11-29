@@ -13,7 +13,6 @@ export default function DashboardOverview({ dora, runs, budgets, forecasts, acti
   return (
     <div className="space-y-6">
       {/* 4 Core KPIs: 2 DORA + 2 Sustainability */}
-      <p className="text-[10px] font-semibold tracking-wider text-amber-400">ILLUSTRATIVE PLATFORM-WIDE METRICS</p>
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <MetricCard
           title="Deployment Frequency"
