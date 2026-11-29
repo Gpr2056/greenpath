@@ -27,6 +27,7 @@ async def test_defer_is_persisted_claimed_once_and_expires_at_deadline(monkeypat
         tier="batch",
         deadline_hours=4.0,
         flexibility_pct=50.0,
+        expected_duration_seconds=1800.0,
         preferred_region="eu-north-1",
     )
     db.add(service)
@@ -58,7 +59,8 @@ async def test_defer_is_persisted_claimed_once_and_expires_at_deadline(monkeypat
     assert record.status == "SCHEDULED"
     assert record.execution_region == "eu-north-1"
     assert record.commit_sha == "a" * 40
-    assert record.deadline_at - record.original_arrival_time == timedelta(hours=2)
+    assert record.deadline_at - record.original_arrival_time == timedelta(hours=4)
+    assert record.expected_duration_seconds == 1800.0
 
     record.scheduled_execution_time = datetime.now(timezone.utc) - timedelta(minutes=1)
     db.commit()
@@ -83,6 +85,23 @@ async def test_defer_is_persisted_claimed_once_and_expires_at_deadline(monkeypat
     db.commit()
     assert routes_gate.claim_due_deferral(db=db, authorization="")["dispatch_due"] is False
     assert expired.status == "EXPIRED"
+
+    runtime_misses_deadline = DeferralRecord(
+        run_id="gha-runtime-deadline",
+        service_name=service.name,
+        defer_reason="Not enough time for expected runtime",
+        original_arrival_time=datetime.now(timezone.utc) - timedelta(hours=1),
+        scheduled_execution_time=datetime.now(timezone.utc) - timedelta(minutes=1),
+        deadline_at=datetime.now(timezone.utc) + timedelta(minutes=2),
+        expected_duration_seconds=180.0,
+        execution_region="eu-north-1",
+        commit_sha="b" * 40,
+        status="SCHEDULED",
+    )
+    db.add(runtime_misses_deadline)
+    db.commit()
+    assert routes_gate.claim_due_deferral(db=db, authorization="")["dispatch_due"] is False
+    assert runtime_misses_deadline.status == "EXPIRED"
 
     db.close()
     engine.dispose()

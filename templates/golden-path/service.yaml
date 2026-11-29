@@ -16,8 +16,14 @@ sla_and_green_slo:
   # - batch: maximum deferral flexibility, pauses if team budget is breached
   tier: "standard"
 
-  # Maximum allowable delay before the pipeline MUST execute (hours)
+  # Maximum time from arrival until workload completion (hours)
   deadline_hours: 4.0
+
+  # Expected workload runtime used when checking the completion deadline (seconds)
+  expected_duration_seconds: 300.0
+
+  # Whether this workload is allowed to wait for a cleaner grid window
+  deferrable: true
 
   # Temporal flexibility percentage (0% to 100%)
   flexibility_pct: 60.0

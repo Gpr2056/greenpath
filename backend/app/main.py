@@ -5,7 +5,7 @@ import random
 from datetime import datetime, timezone, timedelta
 
 from app.core.config import settings
-from app.core.database import Base, engine, SessionLocal, migrate_deferral_record_columns
+from app.core.database import Base, engine, SessionLocal, migrate_deferral_record_columns, migrate_service_workload_columns
 from app.core.security import get_password_hash
 from app.models.models import User, Team, Service, CarbonBudget, WaterBudget, PipelineRun
 from app.api import routes_auth, routes_gate, routes_services, routes_budgets, routes_runs, routes_metrics
@@ -87,6 +87,7 @@ def seed_initial_demo_data():
                     tier=tier,
                     deadline_hours=deadline,
                     flexibility_pct=flex,
+                    deferrable=tier.lower() != "critical",
                     carbon_cap_gco2e=c_cap,
                     water_cap_liters=w_cap,
                     preferred_region=pref_reg
@@ -151,6 +152,7 @@ async def lifespan(app: FastAPI):
     # Create DB tables
     Base.metadata.create_all(bind=engine)
     migrate_deferral_record_columns()
+    migrate_service_workload_columns()
     seed_initial_demo_data()
     yield
 

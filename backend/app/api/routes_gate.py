@@ -38,7 +38,9 @@ async def check_gate(req: GateCheckRequest, db: Session = Depends(get_db)):
         tier=req.tier,
         preferred_region=req.preferred_region,
         deadline_hours=req.deadline_hours,
-        flexibility_pct=req.flexibility_pct
+        flexibility_pct=req.flexibility_pct,
+        estimated_duration_seconds=req.estimated_duration_seconds,
+        deferrable=req.deferrable,
     )
     if result["decision"] == "DEFER" and req.branch == "main":
         if not req.commit_sha or not re.fullmatch(r"[0-9a-fA-F]{40,64}", req.commit_sha):
@@ -47,14 +49,19 @@ async def check_gate(req: GateCheckRequest, db: Session = Depends(get_db)):
         if scheduled_time is None:
             raise HTTPException(status_code=503, detail="Deferred gate result has no scheduled execution time")
         service = db.query(Service).filter(Service.name == req.service_name).first()
-        deadline_hours = req.deadline_hours if req.deadline_hours is not None else (service.deadline_hours if service else None)
-        flexibility_pct = req.flexibility_pct if req.flexibility_pct is not None else (service.flexibility_pct if service else None)
+        deadline_hours = service.deadline_hours if service else req.deadline_hours
+        flexibility_pct = service.flexibility_pct if service else req.flexibility_pct
+        expected_duration_seconds = service.expected_duration_seconds if service else req.estimated_duration_seconds
         if deadline_hours is None:
             deadline_hours = 4.0
         if flexibility_pct is None:
             flexibility_pct = 100.0
-        allowed_hours = max(0.0, float(deadline_hours)) * min(100.0, max(0.0, float(flexibility_pct))) / 100.0
+        if expected_duration_seconds is None:
+            expected_duration_seconds = 300.0
         arrival = datetime.now(timezone.utc)
+        completion_deadline = arrival + timedelta(hours=max(0.0, float(deadline_hours)))
+        if scheduled_time + timedelta(seconds=float(expected_duration_seconds)) > completion_deadline:
+            raise HTTPException(status_code=503, detail="Deferred execution would miss the workload completion deadline")
         deferral = None
         if req.run_id:
             deferral = db.query(DeferralRecord).filter(DeferralRecord.run_id == req.run_id).first()
@@ -65,7 +72,8 @@ async def check_gate(req: GateCheckRequest, db: Session = Depends(get_db)):
                 defer_reason=result["reason"][:255],
                 original_arrival_time=arrival,
                 scheduled_execution_time=scheduled_time,
-                deadline_at=arrival + timedelta(hours=allowed_hours),
+                deadline_at=completion_deadline,
+                expected_duration_seconds=expected_duration_seconds,
                 execution_region=result["recommended_region"],
                 commit_sha=req.commit_sha,
                 delay_hours=result["delay_hours"],
@@ -98,7 +106,12 @@ def claim_due_deferral(
     )
     for candidate in candidates:
         deadline = candidate.deadline_at
-        if deadline is None or deadline.replace(tzinfo=timezone.utc) < now or not candidate.commit_sha:
+        expected_duration = max(0.0, float(candidate.expected_duration_seconds or 300.0))
+        if (
+            deadline is None
+            or deadline.replace(tzinfo=timezone.utc) < now + timedelta(seconds=expected_duration)
+            or not candidate.commit_sha
+        ):
             candidate.status = "EXPIRED"
             db.commit()
             continue

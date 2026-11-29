@@ -26,9 +26,14 @@ def create_service(payload: ServiceCreate, db: Session = Depends(get_db)):
         existing.tier = payload.tier
         existing.deadline_hours = payload.deadline_hours
         existing.flexibility_pct = payload.flexibility_pct
+        if "expected_duration_seconds" in payload.model_fields_set:
+            existing.expected_duration_seconds = payload.expected_duration_seconds
+        if "deferrable" in payload.model_fields_set or payload.tier.lower() == "critical":
+            existing.deferrable = payload.deferrable and payload.tier.lower() != "critical"
         existing.carbon_cap_gco2e = payload.carbon_cap_gco2e
         existing.water_cap_liters = payload.water_cap_liters
         existing.preferred_region = payload.preferred_region
+        existing.team_id = team.id
         db.commit()
         db.refresh(existing)
         return existing
@@ -40,6 +45,8 @@ def create_service(payload: ServiceCreate, db: Session = Depends(get_db)):
         tier=payload.tier,
         deadline_hours=payload.deadline_hours,
         flexibility_pct=payload.flexibility_pct,
+        expected_duration_seconds=payload.expected_duration_seconds,
+        deferrable=payload.deferrable and payload.tier.lower() != "critical",
         carbon_cap_gco2e=payload.carbon_cap_gco2e,
         water_cap_liters=payload.water_cap_liters,
         preferred_region=payload.preferred_region

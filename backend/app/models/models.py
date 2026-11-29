@@ -42,6 +42,8 @@ class Service(Base):
     tier = Column(String(20), default="standard")  # critical, standard, batch
     deadline_hours = Column(Float, default=4.0)
     flexibility_pct = Column(Float, default=50.0)
+    expected_duration_seconds = Column(Float, default=300.0)
+    deferrable = Column("is_deferrable", Boolean, default=True, nullable=False)
     carbon_cap_gco2e = Column(Float, default=500.0)
     water_cap_liters = Column(Float, nullable=True)
     preferred_region = Column(String(50), default="us-east-1")
@@ -50,6 +52,10 @@ class Service(Base):
 
     team = relationship("Team", back_populates="services")
     pipeline_runs = relationship("PipelineRun", back_populates="service", cascade="all, delete-orphan")
+
+    @property
+    def team_name(self):
+        return self.team.name if self.team else None
 
 class CarbonBudget(Base):
     __tablename__ = "carbon_budgets"
@@ -139,6 +145,7 @@ class DeferralRecord(Base):
     original_arrival_time = Column(DateTime, default=utc_now)
     scheduled_execution_time = Column(DateTime, nullable=False)
     deadline_at = Column(DateTime, nullable=True)
+    expected_duration_seconds = Column(Float, default=300.0, nullable=False)
     execution_region = Column(String(50), default="unknown")
     commit_sha = Column(String(64), nullable=True)
     delay_hours = Column(Float, default=0.0)

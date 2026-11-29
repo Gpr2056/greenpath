@@ -37,8 +37,10 @@ class ServiceCreate(BaseModel):
     team_name: str
     repo_url: Optional[str] = None
     tier: str = Field(default="standard", description="critical | standard | batch")
-    deadline_hours: float = 4.0
-    flexibility_pct: float = 50.0
+    deadline_hours: float = Field(default=4.0, ge=0)
+    flexibility_pct: float = Field(default=50.0, ge=0, le=100)
+    expected_duration_seconds: float = Field(default=300.0, gt=0)
+    deferrable: bool = True
     carbon_cap_gco2e: float = 500.0
     water_cap_liters: Optional[float] = None
     preferred_region: str = "us-east-1"
@@ -47,9 +49,12 @@ class ServiceOut(BaseModel):
     id: int
     name: str
     team_id: int
+    team_name: Optional[str] = None
     tier: str
     deadline_hours: float
     flexibility_pct: float
+    expected_duration_seconds: float
+    deferrable: bool
     carbon_cap_gco2e: float
     water_cap_liters: Optional[float]
     preferred_region: str
@@ -61,7 +66,7 @@ class ServiceOut(BaseModel):
 # --- Carbon & Water Gate Request/Response ---
 class GateCheckRequest(BaseModel):
     service_name: str
-    team_name: str
+    team_name: Optional[str] = None
     run_id: Optional[str] = None
     branch: str = "main"
     commit_sha: Optional[str] = None
@@ -69,7 +74,8 @@ class GateCheckRequest(BaseModel):
     preferred_region: Optional[str] = None
     deadline_hours: Optional[float] = Field(default=None, ge=0)
     flexibility_pct: Optional[float] = Field(default=None, ge=0, le=100)
-    estimated_duration_seconds: Optional[float] = 300.0  # 5 min default
+    estimated_duration_seconds: Optional[float] = Field(default=None, gt=0)
+    deferrable: Optional[bool] = None
 
 class GateCheckResponse(BaseModel):
     decision: str  # RUN_NOW | DEFER | DENY
