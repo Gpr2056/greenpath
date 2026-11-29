@@ -183,7 +183,8 @@ RestartSec=10
 WantedBy=multi-user.target
 EOF
 sudo systemctl daemon-reload
-sudo systemctl enable --now greenpath-telemetry.service
+sudo systemctl enable greenpath-telemetry.service
+sudo systemctl restart greenpath-telemetry.service || sudo systemctl start greenpath-telemetry.service
 
 echo "=================================================="
 echo "✅ GreenPath Server Bootstrap Complete!"
