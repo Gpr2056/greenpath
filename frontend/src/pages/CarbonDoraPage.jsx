@@ -9,6 +9,7 @@ export default function CarbonDoraPage({ dora }) {
         <p className="text-xs text-slate-400 mt-1">
           Evaluating software delivery performance right next to environmental sustainability.
         </p>
+        <p className="text-[10px] font-semibold tracking-wider text-amber-400 mt-2">DEMO DORA SUMMARY · DERIVED FROM THE MARKED SAMPLE EXECUTIONS</p>
       </div>
 
       {/* Side-by-Side Comparison Matrix */}

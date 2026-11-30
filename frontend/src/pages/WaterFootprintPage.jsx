@@ -25,6 +25,7 @@ export default function WaterFootprintPage({ dora }) {
             Tracking Scope 1 (Direct cooling) & Scope 2 (Indirect electricity generation water) per ISO/IEC 30134-9.
           </p>
           <p className="text-[11px] text-slate-500 mt-1">Consumption values are estimates from workload energy and regional coefficients; source status: {dora?.water_data_status || 'NO_DATA'}.</p>
+          <p className="text-[10px] font-semibold tracking-wider text-amber-400 mt-2">DEMO WATER SUMMARY · LIVE BUDGET TOTALS REMAIN SEPARATE</p>
         </div>
         <div className="px-3 py-1 rounded-full bg-sky-500/10 border border-sky-500/20 text-xs font-mono text-sky-400">
           WUE_source = WUE_site + (EWIF × PUE)

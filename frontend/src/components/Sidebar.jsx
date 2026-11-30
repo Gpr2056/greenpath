@@ -6,8 +6,7 @@ import {
   Boxes,
   PieChart,
   Droplets,
-  Sliders,
-  ShieldAlert
+  Sliders
 } from 'lucide-react';
 
 const navItems = [
@@ -17,7 +16,6 @@ const navItems = [
   { id: 'services', label: 'Service Catalog', icon: Boxes },
   { id: 'budgets', label: 'Team SLO Budgets', icon: PieChart },
   { id: 'water', label: 'Water Footprint', icon: Droplets, highlight: true },
-  { id: 'gate', label: 'Gate Decision Log', icon: ShieldAlert },
   { id: 'settings', label: 'Objective Weights', icon: Sliders },
 ];
 

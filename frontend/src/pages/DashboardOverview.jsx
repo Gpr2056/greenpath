@@ -2,6 +2,7 @@ import React from 'react';
 import MetricCard from '../components/MetricCard';
 import { Rocket, Leaf, Droplets, Clock, ArrowUpRight, CheckCircle2, PauseCircle, XCircle } from 'lucide-react';
 import { getDecisionOrResultLabel, getTaskStatusLabel } from '../utils/runLabels';
+import { budgetUsage } from '../utils/budgetDisplay';
 
 export default function DashboardOverview({ dora, runs, budgets, forecasts, activeRegion }) {
   const regionForecast = forecasts?.[activeRegion] || [];
@@ -14,6 +15,7 @@ export default function DashboardOverview({ dora, runs, budgets, forecasts, acti
   return (
     <div className="space-y-6">
       {/* 4 Core KPIs: 2 DORA + 2 Sustainability */}
+      <p className="text-[10px] font-semibold tracking-wider text-amber-400">DEMO DORA METRICS · SAMPLE EXECUTIONS ARE MARKED DEMO</p>
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <MetricCard
           title="Deployment Frequency"
@@ -87,7 +89,7 @@ export default function DashboardOverview({ dora, runs, budgets, forecasts, acti
               <p className="text-xs text-slate-400">GitHub Actions and EC2 samples; footprints are modeled estimates</p>
             </div>
             <span className="text-xs font-mono text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20">
-              {dora?.data_mode === 'LIVE' ? `App LIVE · C ${dora?.carbon_data_status} · W ${dora?.water_data_status}` : `${dora?.data_mode || 'NO DATA'} · fallback/demo may apply`}
+              {dora?.data_mode === 'DEMO' ? 'DEMO DORA AND EXECUTION SAMPLES' : `App ${dora?.data_mode || 'NO DATA'}`}
             </span>
           </div>
 
@@ -106,8 +108,8 @@ export default function DashboardOverview({ dora, runs, budgets, forecasts, acti
               <tbody className="divide-y divide-border/60">
                 {runs?.slice(0, 5).map((r) => (
                   <tr key={r.id || r.run_id} className="hover:bg-surface-hover/50 transition-colors">
-                    <td className="py-3">
-                      <div className="font-mono font-semibold text-slate-200">{r.run_id}</div>
+                  <td className="py-3">
+                      <div className="font-mono font-semibold text-slate-200">{r.run_id}{r.demo_case && <span className="ml-1 text-[9px] text-amber-400">DEMO</span>}</div>
                       <div className="text-[10px] text-slate-400">{r.team_name} · {r.branch}</div>
                     </td>
                     <td className="py-3">
@@ -170,7 +172,12 @@ export default function DashboardOverview({ dora, runs, budgets, forecasts, acti
             <p className="text-xs text-slate-400 mt-0.5">SRE Burn-Rate Enforced Guardrails</p>
 
             <div className="mt-5 space-y-4">
-              {budgets?.map((b) => (
+              {budgets?.map((b) => {
+                const carbon = budgetUsage(b.carbon_consumed_gco2e, b.carbon_allocated_gco2e);
+                const water = budgetUsage(b.water_consumed_liters, b.water_allocated_liters);
+                const carbonSpent = Number(b.carbon_consumed_gco2e || 0);
+                const waterSpent = Number(b.water_consumed_liters || 0);
+                return (
                 <div key={b.team_name} className="p-3.5 rounded-xl bg-[#0D1524] border border-border">
                   <div className="flex items-center justify-between text-xs mb-1.5">
                     <span className="font-semibold text-slate-200">{b.team_name}</span>
@@ -188,12 +195,12 @@ export default function DashboardOverview({ dora, runs, budgets, forecasts, acti
                   <div className="space-y-1">
                     <div className="flex justify-between text-[11px] text-slate-400 font-mono">
                       <span>Carbon: {b.carbon_consumed_gco2e}g / {b.carbon_allocated_gco2e}g</span>
-                      <span className="text-emerald-400 font-semibold">{b.carbon_remaining_pct}% left</span>
+                      <span className="text-emerald-400 font-semibold">{carbon.remainingPct.toFixed(3)}% left</span>
                     </div>
                     <div className="w-full bg-slate-800 h-1.5 rounded-full overflow-hidden">
                       <div
                         className="bg-emerald-500 h-full rounded-full transition-all"
-                        style={{ width: `${Math.min(100, 100 - b.carbon_remaining_pct)}%` }}
+                        style={{ width: `${carbon.usedPct}%`, minWidth: carbonSpent > 0 ? '2px' : '0' }}
                       ></div>
                     </div>
                   </div>
@@ -203,23 +210,23 @@ export default function DashboardOverview({ dora, runs, budgets, forecasts, acti
                     <div className="space-y-1 mt-2.5 pt-2 border-t border-slate-800">
                       <div className="flex justify-between text-[11px] text-slate-400 font-mono">
                         <span className="text-sky-300">Water: {b.water_consumed_liters}L / {b.water_allocated_liters}L</span>
-                        <span className="text-sky-400 font-semibold">{b.water_remaining_pct}% left</span>
+                        <span className="text-sky-400 font-semibold">{water.remainingPct.toFixed(3)}% left</span>
                       </div>
                       <div className="w-full bg-slate-800 h-1.5 rounded-full overflow-hidden">
                         <div
                           className="bg-sky-500 h-full rounded-full transition-all"
-                          style={{ width: `${Math.min(100, 100 - b.water_remaining_pct)}%` }}
+                          style={{ width: `${water.usedPct}%`, minWidth: waterSpent > 0 ? '2px' : '0' }}
                         ></div>
                       </div>
                     </div>
                   )}
                 </div>
-              ))}
+              );})}
             </div>
           </div>
 
           <div className="mt-4 pt-3 border-t border-border text-[11px] text-slate-400 flex items-center justify-between">
-            <span>Alert Policy</span>
+            <span>Live budget totals · DEMO rows excluded</span>
             <span className="text-slate-300 font-mono">SNS → Slack / Email at 85% burn</span>
           </div>
         </div>

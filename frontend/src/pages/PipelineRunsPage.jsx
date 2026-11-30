@@ -22,7 +22,7 @@ export default function PipelineRunsPage({ runs }) {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h2 className="text-xl font-bold text-white tracking-tight">Pipeline Executions</h2>
-          <p className="text-xs text-slate-400 mt-1">GitHub Actions and EC2 workload samples. CPU/runtime are measured; carbon and water are estimates.</p>
+          <p className="text-xs text-slate-400 mt-1">Live telemetry and marked DEMO cases. Demo rows do not affect persisted runs or budgets.</p>
         </div>
 
         <div className="flex items-center gap-3">
@@ -73,7 +73,7 @@ export default function PipelineRunsPage({ runs }) {
             {filtered.map((r) => (
               <tr key={r.id || r.run_id} className="hover:bg-surface-hover/50 transition-colors">
                 <td className="py-3.5 font-mono font-bold text-slate-200">
-                  {r.run_id}
+                  {r.run_id}{r.demo_case && <span className="ml-1 text-[9px] text-amber-400">DEMO</span>}
                   <div className="mt-1 text-[9px] uppercase tracking-wide text-slate-400">{r.workload_type} · {r.measurement_status}</div>
                   {Object.entries(r.container_metrics?.containers || {}).map(([name, metrics]) => (
                     <div key={name} className="mt-1 text-[9px] normal-case text-slate-500">
