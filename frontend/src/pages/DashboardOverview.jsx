@@ -1,6 +1,6 @@
 import React from 'react';
 import MetricCard from '../components/MetricCard';
-import { Rocket, Leaf, Droplets, Clock, ArrowUpRight, CheckCircle2, PauseCircle } from 'lucide-react';
+import { Rocket, Leaf, Droplets, Clock, ArrowUpRight, CheckCircle2, PauseCircle, XCircle } from 'lucide-react';
 import { getDecisionOrResultLabel, getTaskStatusLabel } from '../utils/runLabels';
 
 export default function DashboardOverview({ dora, runs, budgets, forecasts, activeRegion }) {
@@ -111,13 +111,17 @@ export default function DashboardOverview({ dora, runs, budgets, forecasts, acti
                       <div className="text-[10px] text-slate-400">{r.team_name} · {r.branch}</div>
                     </td>
                     <td className="py-3">
-                      {getDecisionOrResultLabel(r) === 'DEFERRED' ? (
+                      {getDecisionOrResultLabel(r) === 'DEFER' ? (
                         <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded border border-amber-500/20">
-                          <PauseCircle className="w-3 h-3" /> DEFERRED
+                          <PauseCircle className="w-3 h-3" /> DEFER
                         </span>
-                      ) : getDecisionOrResultLabel(r) === 'RUN NOW' || getDecisionOrResultLabel(r) === 'DONE' ? (
+                      ) : getDecisionOrResultLabel(r) === 'RUN NOW' ? (
                         <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20">
-                          <CheckCircle2 className="w-3 h-3" /> {getDecisionOrResultLabel(r)}
+                          <CheckCircle2 className="w-3 h-3" /> RUN NOW
+                        </span>
+                      ) : getDecisionOrResultLabel(r) === 'DENIED' ? (
+                        <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-rose-400 bg-rose-500/10 px-2 py-0.5 rounded border border-rose-500/20">
+                          <XCircle className="w-3 h-3" /> DENIED
                         </span>
                       ) : (
                         <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-400 bg-slate-500/10 px-2 py-0.5 rounded border border-slate-500/20">
