@@ -1,6 +1,7 @@
 import React from 'react';
 import MetricCard from '../components/MetricCard';
 import { Rocket, Leaf, Droplets, Clock, ArrowUpRight, CheckCircle2, PauseCircle } from 'lucide-react';
+import { getDecisionOrResultLabel, getTaskStatusLabel } from '../utils/runLabels';
 
 export default function DashboardOverview({ dora, runs, budgets, forecasts, activeRegion }) {
   const regionForecast = forecasts?.[activeRegion] || [];
@@ -95,7 +96,7 @@ export default function DashboardOverview({ dora, runs, budgets, forecasts, acti
               <thead className="text-[11px] uppercase tracking-wider text-slate-400 border-b border-border">
                 <tr>
                   <th className="py-2.5 font-semibold">Run ID / Service</th>
-                  <th className="py-2.5 font-semibold">Gate Decision</th>
+                  <th className="py-2.5 font-semibold">Gate / Task State</th>
                   <th className="py-2.5 font-semibold">Region</th>
                   <th className="py-2.5 font-semibold">Carbon</th>
                   <th className="py-2.5 font-semibold">Water Saved</th>
@@ -110,17 +111,17 @@ export default function DashboardOverview({ dora, runs, budgets, forecasts, acti
                       <div className="text-[10px] text-slate-400">{r.team_name} · {r.branch}</div>
                     </td>
                     <td className="py-3">
-                      {r.decision === 'DEFER' ? (
+                      {getDecisionOrResultLabel(r) === 'DEFERRED' ? (
                         <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded border border-amber-500/20">
                           <PauseCircle className="w-3 h-3" /> DEFERRED
                         </span>
-                      ) : r.decision === 'RUN_NOW' ? (
+                      ) : getDecisionOrResultLabel(r) === 'RUN NOW' || getDecisionOrResultLabel(r) === 'DONE' ? (
                         <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20">
-                          <CheckCircle2 className="w-3 h-3" /> RUN NOW
+                          <CheckCircle2 className="w-3 h-3" /> {getDecisionOrResultLabel(r)}
                         </span>
                       ) : (
                         <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-400 bg-slate-500/10 px-2 py-0.5 rounded border border-slate-500/20">
-                          {r.decision || 'NOT EVALUATED'}
+                          {getDecisionOrResultLabel(r)}
                         </span>
                       )}
                     </td>
@@ -145,7 +146,7 @@ export default function DashboardOverview({ dora, runs, budgets, forecasts, acti
                     </td>
                     <td className="py-3 text-right">
                       <span className="text-[10px] uppercase font-bold text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded">
-                        {r.status}
+                        {getTaskStatusLabel(r.status)}
                       </span>
                     </td>
                   </tr>

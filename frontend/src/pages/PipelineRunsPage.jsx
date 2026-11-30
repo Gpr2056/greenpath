@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { GitBranch, PauseCircle, CheckCircle2, Search } from 'lucide-react';
+import { getDecisionOrResultLabel, getTaskStatusLabel } from '../utils/runLabels';
 
 export default function PipelineRunsPage({ runs }) {
   const [filter, setFilter] = useState('ALL');
@@ -60,7 +61,7 @@ export default function PipelineRunsPage({ runs }) {
             <tr>
               <th className="py-3 font-semibold">Run ID</th>
               <th className="py-3 font-semibold">Team & Branch</th>
-              <th className="py-3 font-semibold">Gate Action</th>
+              <th className="py-3 font-semibold">Gate / Task State</th>
               <th className="py-3 font-semibold">Region</th>
               <th className="py-3 font-semibold">Duration</th>
               <th className="py-3 font-semibold">Carbon Consumed</th>
@@ -85,17 +86,17 @@ export default function PipelineRunsPage({ runs }) {
                   <div className="text-[10px] text-slate-500 font-mono">{r.branch} @ {r.commit_sha}</div>
                 </td>
                 <td className="py-3.5">
-                  {r.decision === 'DEFER' ? (
+                  {getDecisionOrResultLabel(r) === 'DEFERRED' ? (
                     <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded border border-amber-500/20">
                       <PauseCircle className="w-3 h-3" /> DEFERRED
                     </span>
-                  ) : r.decision === 'RUN_NOW' ? (
+                  ) : getDecisionOrResultLabel(r) === 'RUN NOW' || getDecisionOrResultLabel(r) === 'DONE' ? (
                     <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20">
-                      <CheckCircle2 className="w-3 h-3" /> RUN NOW
+                      <CheckCircle2 className="w-3 h-3" /> {getDecisionOrResultLabel(r)}
                     </span>
                   ) : (
                     <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-400 bg-slate-500/10 px-2 py-0.5 rounded border border-slate-500/20">
-                      {r.decision || 'NOT EVALUATED'}
+                      {getDecisionOrResultLabel(r)}
                     </span>
                   )}
                 </td>
@@ -125,7 +126,7 @@ export default function PipelineRunsPage({ runs }) {
                   )}
                 </td>
                 <td className={`py-3.5 text-right font-bold ${r.status === 'FAILED' || r.status === 'CANCELLED' ? 'text-rose-400' : 'text-emerald-400'}`}>
-                  <span className={`px-2 py-0.5 rounded text-[10px] ${r.status === 'FAILED' || r.status === 'CANCELLED' ? 'bg-rose-500/10' : 'bg-emerald-500/10'}`}>{r.status}</span>
+                  <span className={`px-2 py-0.5 rounded text-[10px] ${r.status === 'FAILED' || r.status === 'CANCELLED' ? 'bg-rose-500/10' : 'bg-emerald-500/10'}`}>{getTaskStatusLabel(r.status)}</span>
                 </td>
               </tr>
             ))}
